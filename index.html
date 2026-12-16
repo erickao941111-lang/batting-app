@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打擊分析</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="打擊分析">
+<meta name="theme-color" content="#0f1a15">
+<meta name="claude:search" content="棒球打擊影片分析工具，一次分析一支揮棒影片。在影片上點一下播放、左右拖動逐格，搭配撥輪、標好揮棒階段的時間軸、可拖動修改的畫線與量角度，以及 AI 骨架、手部軌跡、關節角度與髖肩旋轉差數據卡。深色球場夜間風格，類似 Onform、Hudl Technique 或 Coach's Eye。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1a15;--panel:#17261f;--p2:#1f3229;--line:#2b4237;--ink:#f2efe6;--mute:#9fb3a8;--acc:#ff7a3d;--y:#ffe14d;--c1:#6cc4ff;--c2:#b78cff;--c3:#7be08a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
+button,select,label.btn{font:600 14px Barlow,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;cursor:pointer}
+button.on{background:var(--acc);border-color:var(--acc);color:#1a0d05}
+button:disabled{opacity:.5}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea{font:16px Barlow,system-ui,sans-serif;width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:120px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:560px;margin:auto;padding:0 12px 40px}
+header{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
+header h1{font-size:28px}
+#fname{flex:1;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upst{min-height:32px;padding:0 8px;font-size:12px;border-radius:9px;color:var(--mute);background:transparent;white-space:nowrap}
+.upst.ok{color:var(--c3);border-color:transparent}.upst.err{color:var(--acc);border-color:var(--acc)}
+label.btn{display:inline-flex;align-items:center;background:var(--acc);border-color:var(--acc);color:#1a0d05}
+.stage{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:9/16;max-height:62vh;margin:auto;touch-action:none}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage video{transform-origin:0 0}
+.zoomb{position:absolute;right:8px;top:8px;min-height:36px;padding:0 10px;border-radius:10px;background:rgba(0,0,0,.65);border-color:transparent;font:600 13px ui-monospace,monospace}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
+.empty b{display:block;font:700 24px "Barlow Condensed",sans-serif;color:var(--ink)}
+.hud{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.hud span{background:rgba(0,0,0,.6);border-radius:8px;padding:2px 8px;font:600 13px ui-monospace,monospace}
+.hud .ph{background:var(--acc);color:#1a0d05;font-family:Barlow,sans-serif}
+.hint{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);border-radius:8px;padding:2px 8px;font-size:12px;color:#ddd;pointer-events:none}
+</style>
+<div class="wrap">
+<header><h1>打擊分析</h1><span id="fname">右打・尚未選擇影片</span><button id="up" class="upst" hidden></button><button id="upd" class="upst err" hidden>有新版本・點我更新</button><label class="btn">選影片<input id="file" type="file" accept="video/*" hidden></label></header>
+<div class="stage" id="stage"><video id="v" playsinline muted preload="auto"></video><canvas id="cv"></canvas>
+<div class="hud"><span id="tNow">0.000 s</span><span id="tHit" hidden></span><span id="tPh" class="ph" hidden></span></div>
+<div class="hint" id="hint" hidden>點一下播放・左右拖動逐格・兩指縮放</div>
+<button class="zoomb" id="zoomb" hidden aria-label="還原縮放">1.0x ✕</button>
+<div class="empty" id="empty"><div><b>選一支揮棒影片</b><span id="emptyTxt">從相簿選，選了會自動備份到你的 Claude 空間（只有你看得到）</span></div></div></div>
+
+<style>
+.tl{position:relative;height:40px;margin:10px 2px 0;touch-action:none;cursor:pointer}
+.tl .track{position:absolute;left:0;right:0;top:17px;height:6px;border-radius:3px;background:var(--line)}
+.tl .cov{position:absolute;top:17px;height:6px;background:#3e6152;border-radius:3px}
+.tl .fill{position:absolute;left:0;top:17px;height:6px;border-radius:3px;background:var(--acc)}
+.tl .knob{position:absolute;top:10px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px #0008}
+.tl .mk{position:absolute;top:2px;width:3px;height:12px;margin-left:-1px;border-radius:2px}
+.tl .sw{position:absolute;bottom:0;width:0;height:0;margin-left:-5px;border:5px solid transparent;border-bottom:7px solid var(--y)}
+.jog{display:grid;grid-template-columns:52px 1fr 52px;gap:6px;margin-top:6px}
+.wheel{position:relative;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);overflow:hidden;touch-action:none;cursor:ew-resize}
+.wheel i{position:absolute;top:10px;bottom:10px;width:2px;background:#4c6b5d;border-radius:1px}
+.wheel em{position:absolute;inset:0;display:grid;place-items:center;font:600 12px Barlow,sans-serif;color:var(--mute);font-style:normal;pointer-events:none}
+.ctl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
+</style>
+<div class="tl" id="tl"><div class="track"></div><div id="cov"></div><div class="fill" id="fill"></div><div id="ticks"></div><div class="knob" id="knob"></div></div>
+<div class="jog"><button id="back" aria-label="上一格">◀</button><div class="wheel" id="wheel"><em>← 撥動逐格 →</em></div><button id="fwd" aria-label="下一格">▶</button></div>
+<div class="ctl"><button id="play">▶ 播放</button><button id="rate">0.25x</button><button id="pose">AI 分析</button></div>
+<div class="prog" id="prog"><i></i></div>
+
+<style>
+.prog{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px;display:none}.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
+.dock button{border:0;background:transparent;display:grid;place-items:center;gap:0;padding:4px 0;min-height:52px;font-size:12px;line-height:1.1}
+.dock button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.dock button.on{background:var(--p2);color:var(--acc)}
+.sec{margin-top:14px}
+.sec h2{font-size:20px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
+.chips button{flex:none;scroll-snap-align:start;min-height:40px}
+.chips button.on{background:var(--y);border-color:var(--y);color:#1d1900}
+.marks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.marks button{min-height:48px;display:grid;place-items:center;line-height:1.1;padding:4px 2px;font-size:13px;border-width:2px}
+.marks button small{font:600 11px ui-monospace,monospace;color:var(--mute)}
+.marks button.set{border-color:var(--c)}
+.note{color:var(--mute);font-size:13px;margin:4px 0 0}
+</style>
+<div class="dock" id="dock">
+<button data-t="skel" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M12 6v8M6 9l6 2 6-2M8 22l4-8 4 8"/></svg>骨架</button>
+<button data-t="trail" class="on"><svg viewBox="0 0 24 24"><path d="M4 18c4-1 6-10 16-12" stroke-dasharray="3 3"/><circle cx="20" cy="6" r="2"/></svg>手軌跡</button>
+<button data-t="line"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/></svg>直線</button>
+<button data-t="angle"><svg viewBox="0 0 24 24"><path d="M20 6L5 19h16"/><path d="M10 19a6 6 0 0 0-1.5-4"/></svg>角度</button>
+<button data-t="man"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M12 6v7M7 8l5 2 5-2M9 21l3-8 3 8"/><circle cx="7" cy="8" r="1.5"/><circle cx="17" cy="8" r="1.5"/></svg>姿勢</button>
+<button data-t="track"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>追蹤</button>
+<button data-t="undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12"/></svg>復原</button>
+<button data-t="clear"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>清除</button>
+</div>
+<p class="note" id="toolHint"></p>
+
+<section class="sec" id="swSec" hidden><h2>揮棒 <button id="scan">找揮棒</button></h2><div class="chips" id="chips"></div>
+<p class="note">長影片先「找揮棒」，點一下跳到那一下，再按「AI 分析」只分析那一下前後約 4 秒。</p></section>
+
+<section class="sec"><h2>揮棒階段</h2>
+<div class="marks" id="marks"></div>
+<p class="note">停在那一格再點按鈕記錄時間，標好後時間軸上會出現色條，點色條可跳過去。在同一格再點一次就清除。</p></section>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:12px;padding:4px;margin-top:16px}
+.tabs button{border:0;background:transparent;min-height:40px}
+.tabs button.on{background:var(--p2);color:var(--acc)}
+.pane{margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.card .k{font-size:13px;color:var(--mute)}
+.card .v{font:700 34px/1.1 "Barlow Condensed",sans-serif}
+.card .h{font-size:12px;color:var(--mute)}
+.card .h b{color:var(--acc);font-weight:600}
+.card.wide{grid-column:1/-1}
+.rows .r{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rows .bar{grid-column:1/-1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.rows .bar i{display:block;height:100%;background:var(--acc)}
+.rows .r b{font:700 22px "Barlow Condensed",sans-serif}
+.opt{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+details{margin-top:18px;color:var(--mute);font-size:14px}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
+</style>
+<div class="tabs" id="tabs"><button data-p="data" class="on">數據</button><button data-p="time">時間</button><button data-p="notes">筆記</button><button data-p="opt">設定</button></div>
+<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。</p></div>
+<div class="pane" id="p-time" hidden><div class="rows" id="phase"></div><p class="note">慢動作影片請到「設定」選實際拍攝格率，時間才會換成真實秒數。</p></div>
+<div class="pane" id="p-notes" hidden><textarea id="notes" placeholder="例如：跨步太早、頭往前衝"></textarea></div>
+<div class="pane" id="p-opt" hidden><div class="opt">
+<label>影片檔格率<select id="fps"><option>30</option><option>60</option><option>120</option><option>240</option></select></label>
+<label>實際拍攝格率<select id="shot"><option>30</option><option>60</option><option>120</option><option>240</option></select></label></div>
+<p class="note">iPhone 慢動作影片在相簿裡通常是 30 格／秒的檔案，但實際是用 120 或 240 拍的。</p>
+<div class="opt" style="margin-top:12px"><button id="exp">匯出分析資料</button><label class="btn" style="justify-content:center;background:var(--panel);border-color:var(--line);color:var(--ink)">匯入<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+<p class="note" id="expNote">把所有影片的標記、畫線、骨架、追蹤和筆記存成一個檔（不含影片本身），可以存到「檔案」或 iCloud Drive，換手機或換版本時再匯入。</p>
+<p class="note" id="ver"></p></div>
+<details><summary>怎麼用</summary><p>點影片＝播放／暫停；在影片上左右拖動，或撥動下方撥輪，可以一格一格移動。選「直線」點兩下、選「角度」依序點三下（中間是頂點）；畫好的線拖動端點就能修改位置。不想用 AI 的話：用「姿勢」在擊球等關鍵格手動擺骨架（綠色），用「追蹤」點一下握棒的手畫出軌跡（藍色）。筆記、標記、畫線和骨架結果都存在這支手機的瀏覽器裡，下次選同一支影片會自動載回。<span id="helpBk">選了影片會自動把影片和筆記、標記備份到你的 Claude 空間，只有你看得到，之後可以同步到電腦；右上角會顯示「已備份」。</span></p></details>
+</div>
+
+<script src="pose.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const ESC=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PH=[['lift','起腳','var(--c1)'],['land','跨步落地','var(--c2)'],['swing','啟動揮棒','var(--c3)'],['hit','擊球','var(--acc)']];
+const IDX=[0,11,12,13,14,15,16,23,24,25,26,27,28];
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEF=()=>({notes:'',fps:30,shot:30,marks:{},draws:[],pose:null,man:{},track:null});
+const p={key:null,v:$('#v'),c:$('#cv'),d:DEF(),pend:[],prog:$('#prog')};
+let tool='',showSkel=true,showTrail=true,rateI=1;const RATES=[0.1,0.25,0.5,1];
+function save(){if(p.key)store.set(p.key,p.d)}
+const real=()=>p.d.fps/p.d.shot;
+function stopAll(){p.v.pause()}
+/* AI 骨架 */
+let pose=null,poseBusy=false,poseCb=null;
+let blobs=null;
+function loadAssets(){
+ if(blobs)return Promise.resolve();
+ return new Promise((res,rej)=>{const s=document.createElement('script');s.src='assets.js';
+  s.onload=()=>{blobs={};for(const [k,b64] of Object.entries(window.POSE_ASSETS)){const bin=atob(b64),u=new Uint8Array(bin.length);
+   for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);blobs[k]=URL.createObjectURL(new Blob([u]))}window.POSE_ASSETS=null;res()};
+  s.onerror=rej;document.body.appendChild(s)});
+}
+function getPose(){
+ if(pose)return pose;
+ pose=new Pose({locateFile:f=>blobs[f]||f});
+ pose.setOptions({modelComplexity:1,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
+ pose.onResults(r=>poseCb&&poseCb(r));
+ return pose;
+}
+const seek=(v,t)=>new Promise(res=>{const h=()=>{v.removeEventListener('seeked',h);res()};v.addEventListener('seeked',h);v.currentTime=t});
+const LONG=8; // 超過 8 秒視為多下揮棒的長影片，只分析目前位置附近
+async function analyze(btn){
+ if(poseBusy){if(p.cancel!==undefined)p.cancel=true;return}
+ if(typeof Pose==='undefined'){btn.textContent='模型載入失敗';return}
+ poseBusy=true;p.cancel=false;stopAll();p.v.pause();
+ const bar=p.prog.querySelector('i');p.prog.style.display='block';btn.textContent='載入模型…';
+ try{await loadAssets()}catch(e){btn.textContent='模型下載失敗';poseBusy=false;p.prog.style.display='none';return}
+ const ps=getPose();const frames=[];const v=p.v,ar=v.videoWidth/v.videoHeight;
+ const dt=Math.max(1/30,1/p.d.fps);const t0=v.currentTime;
+ const long=v.duration>LONG,from=long?Math.max(0,t0-2.5):0,to=long?Math.min(v.duration,t0+1.5):v.duration;const n=Math.floor((to-from)/dt);
+ try{
+  for(let i=0;i<=n&&!p.cancel;i++){
+   const t=from+i*dt;await seek(v,t);
+   const r=await new Promise(res=>{poseCb=res;ps.send({image:v})});
+   const lm=r.poseLandmarks;
+   if(lm)frames.push({t:+t.toFixed(4),p:IDX.map(k=>[+lm[k].x.toFixed(4),+lm[k].y.toFixed(4),+(lm[k].visibility||0).toFixed(2)])});
+   bar.style.width=(100*i/n)+'%';btn.textContent=`${Math.round(100*i/n)}%・取消`;
+  }
+  if(!p.cancel){
+   const old=long&&p.d.pose?p.d.pose.frames.filter(f=>f.t<from-1e-3||f.t>to+1e-3):[];
+   p.d.pose={ar,frames:old.concat(frames).sort((a,b)=>a.t-b.t)};save(p);
+   btn.textContent='AI 分析 ✓';
+   if(long){const pk=(wristPeaks().filter(([t])=>t>=from&&t<=to).sort((a,b)=>b[1]-a[1])[0]||[])[0];if(pk!=null){poseCb=null;poseBusy=false;p.prog.style.display='none';await seek(v,pk);return}}
+  }else btn.textContent='已取消';
+ }catch(e){btn.textContent='分析失敗，請再試一次'}
+ poseCb=null;poseBusy=false;p.prog.style.display='none';await seek(v,t0);
+}
+/* 修正被擋住或跑掉的點：信心太低、骨頭長度不對、單格亂跳 → 用前後可靠的格內插 */
+function clean(P){
+ const F=P.frames,ar=P.ar,n=F.length,K=IDX.length;if(!n)return [];
+ const bad=F.map(f=>f.p.map(q=>q[2]<0.5));
+ const L=(f,a,b)=>Math.hypot((f.p[a][0]-f.p[b][0])*ar,f.p[a][1]-f.p[b][1]);
+ const med=a=>{const s=a.filter(x=>x>0).sort((x,y)=>x-y);return s[s.length>>1]||0};
+ const CH=[[1,3],[3,5],[2,4],[4,6],[7,9],[9,11],[8,10],[10,12]];
+ const ML=CH.map(([a,b])=>med(F.map((f,i)=>bad[i][a]||bad[i][b]?0:L(f,a,b))));
+ F.forEach((f,i)=>CH.forEach(([a,b],j)=>{if(!ML[j])return;const l=L(f,a,b);if(l>1.45*ML[j]||l<0.55*ML[j])bad[i][b]=true}));
+ for(let i=1;i<n-1;i++)for(let k=0;k<K;k++){
+  if(F[i+1].t-F[i-1].t>0.1)continue;const a=F[i-1].p[k],b=F[i+1].p[k],c=F[i].p[k];
+  const dev=Math.hypot((c[0]-(a[0]+b[0])/2)*ar,c[1]-(a[1]+b[1])/2);
+  const lim=(k>=3&&k<=6?ML[1]||ML[3]:ML[0])*1.1;
+  if(lim&&dev>lim)bad[i][k]=true}
+ return F.map((f,i)=>({t:f.t,e:bad[i],p:f.p.map((q,k)=>{
+  if(!bad[i][k])return q;
+  let a=i-1,b=i+1;while(a>=0&&bad[a][k])a--;while(b<n&&bad[b][k])b++;
+  if(a>=0&&f.t-F[a].t>0.4)a=-1;if(b<n&&F[b].t-f.t>0.4)b=n;
+  if(a<0&&b>=n)return [q[0],q[1],-1];if(a<0)return F[b].p[k];if(b>=n)return F[a].p[k];
+  const w=(f.t-F[a].t)/(F[b].t-F[a].t),A=F[a].p[k],B=F[b].p[k];
+  return [A[0]+(B[0]-A[0])*w,A[1]+(B[1]-A[1])*w,0]})}));
+}
+function frames(){const P=p.d.pose;if(!P)return null;if(p.cfSrc!==P){p.cf=clean(P);p.cfSrc=P}return p.cf}
+function peaks(arr,gap,rel){ // arr=[[t,值]]，挑出彼此相隔 gap 秒以上的高峰
+ const mx=Math.max(0,...arr.map(x=>x[1]));const c=arr.filter(x=>x[1]>=mx*rel).sort((a,b)=>b[1]-a[1]);const out=[];
+ for(const x of c)if(out.every(o=>Math.abs(o[0]-x[0])>=gap))out.push(x);return out.sort((a,b)=>a[0]-b[0]); // [[時間,強度]]
+}
+function wristPeaks(){ // 揮棒時手腕會糊掉，所以這裡用原始位置，看連續約 0.17 秒的累積移動量
+ const P=p.d.pose;if(!P||P.frames.length<3)return [];const F=P.frames,ar=P.ar,sp=[];
+ for(let i=1;i<F.length;i++){const a=F[i-1].p,b=F[i].p,dt=F[i].t-F[i-1].t;
+  sp.push([F[i].t,dt>0&&dt<0.1?Math.hypot((b[5][0]-a[5][0])*ar,b[5][1]-a[5][1])+Math.hypot((b[6][0]-a[6][0])*ar,b[6][1]-a[6][1]):0])}
+ const sum=sp.map((x,i)=>[x[0],sp.slice(Math.max(0,i-2),i+3).reduce((s,y)=>s+y[1],0)]);
+ return peaks(sum,2.5,0.5);
+}
+
+async function poseScan(btn){ // 每秒抽 5 格跑骨架，用手腕速度找出每一下揮棒
+ try{await loadAssets()}catch(e){return []}
+ const ps=getPose(),v=p.v,ar=v.videoWidth/v.videoHeight,t0=v.currentTime,sp=[];let prev=null;poseBusy=true;
+ for(let t=0;t<v.duration&&!p.cancel;t+=0.2){await seek(v,t);
+  const r=await new Promise(res=>{poseCb=res;ps.send({image:v})});const lm=r.poseLandmarks;
+  if(lm){const w=[lm[15],lm[16]];if(prev)sp.push([t,(Math.hypot((w[0].x-prev[0].x)*ar,w[0].y-prev[0].y)+Math.hypot((w[1].x-prev[1].x)*ar,w[1].y-prev[1].y))/0.2]);prev=w}else prev=null;
+  btn.textContent=`找揮棒中 ${Math.round(100*t/v.duration)}%`;p.prog.style.display='block';p.prog.querySelector('i').style.width=(100*t/v.duration)+'%'}
+ poseCb=null;poseBusy=false;p.prog.style.display='none';await seek(v,t0);
+ return peaks(sp,3,0.45).map(([t,v])=>[+t.toFixed(2),Math.round(v*100)]);
+}
+/* 手動骨架：p.d.man = {"秒數": [[x,y]×13]}，順序同 IDX；有手動的格子優先用手動 */
+const DEFSK=[[0.5,0.15],[0.44,0.28],[0.56,0.28],[0.40,0.40],[0.60,0.40],[0.38,0.52],[0.62,0.52],[0.46,0.55],[0.54,0.55],[0.45,0.72],[0.55,0.72],[0.45,0.88],[0.55,0.88]];
+const tol=()=>0.6/(p.d.fps||30);
+function manKey(t){const M=p.d.man||{};let best=null;for(const k in M)if(Math.abs(+k-t)<tol()&&(best==null||Math.abs(+k-t)<Math.abs(+best-t)))best=k;return best}
+function lmAt(t){
+ const k=manKey(t);
+ if(k){const P=p.d.man[k],m={est:{},unk:{},man:true};IDX.forEach((K,i)=>{m[K]=[P[i][0],P[i][1],1];m.est[K]=false;m.unk[K]=false});return m}
+ return aiAt(t);
+}
+function editSkel(t){const k=manKey(t);if(k)return {key:k,pts:p.d.man[k],saved:true};
+ const m=aiAt(t);return {key:t.toFixed(4),pts:IDX.map((K,i)=>m&&!m.unk[K]?[m[K][0],m[K][1]]:DEFSK[i].slice()),saved:false}}
+function aiAt(t){
+ const F=frames();if(!F||!F.length)return null;
+ let best=F[0];for(const f of F)if(Math.abs(f.t-t)<Math.abs(best.t-t))best=f;
+ if(Math.abs(best.t-t)>0.1)return null;
+ const m={est:{},unk:{}};IDX.forEach((k,i)=>{m[k]=best.p[i];m.est[k]=best.e[i];m.unk[k]=best.p[i][2]===-1});return m;
+}
+
+/* 計算 */
+const pt=(m,k,ar)=>[m[k][0]*ar,m[k][1]];
+const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+function ang(a,b,c){const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]];
+ const d=(u[0]*w[0]+u[1]*w[1])/(Math.hypot(...u)*Math.hypot(...w));return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI}
+const dir=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+function wrap(d){d=((d+180)%360+360)%360-180;return d}
+function metrics(t){
+ const m=lmAt(t);if(!m)return null;const ar=(p.v.videoWidth/p.v.videoHeight)||(p.d.pose&&p.d.pose.ar)||1,g=k=>pt(m,k,ar);
+ const sh=mid(g(11),g(12)),hp=mid(g(23),g(24)),torso=Math.hypot(sh[0]-hp[0],sh[1]-hp[1]);
+ const lean=Math.atan2(sh[0]-hp[0],hp[1]-sh[1])*180/Math.PI;
+ let sep=Math.abs(wrap(dir(g(11),g(12))-dir(g(23),g(24))));if(sep>90)sep=180-sep; // 左右點偵測對調時線的方向會反過來
+ let head='';
+ const FR0=frames(),refT=p.d.marks.lift??Math.min(...Object.keys(p.d.man||{}).map(Number),FR0&&FR0.length?FR0[0].t:Infinity);const r=isFinite(refT)?lmAt(refT):null;
+ if(r){const n0=pt(r,0,ar),n=g(0);head=`${((n[0]-n0[0])/torso*100).toFixed(0)}% / ${((n0[1]-n[1])/torso*100).toFixed(0)}%`}
+ const ok=(...ks)=>ks.every(k=>!m.unk[k]),body=ok(11,12,23,24);
+ if(!body||!ok(0)||(r&&!(['0','11','12','23','24'].every(k=>!r.unk[k]))))head='';
+ return {fe:ok(11,13,15)?ang(g(11),g(13),g(15)):null,be:ok(12,14,16)?ang(g(12),g(14),g(16)):null,fk:ok(23,25,27)?ang(g(23),g(25),g(27)):null,bk:ok(24,26,28)?ang(g(24),g(26),g(28)):null,lean:body?lean:null,sep:body?sep:null,head};
+}
+
+/* ---------- 介面 ---------- */
+const v=p.v,stage=$('#stage');
+const isLong=()=>v.duration>LONG;
+$('#marks').innerHTML=PH.map(([k,n,c])=>`<button data-m="${k}" style="--c:${c}">${n}<small>—</small></button>`).join('');
+
+$('#file').onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ p.key='bat:'+f.name+':'+f.size;p.d=Object.assign(DEF(),store.get(p.key)||{});p.hist=[];p.trackUndo=undefined;
+ $('#fname').textContent=f.name;$('#empty').hidden=true;$('#hint').hidden=false;
+ if(p.url)URL.revokeObjectURL(p.url);p.url=URL.createObjectURL(f);v.src=p.url;resetV();
+ $('#notes').value=p.d.notes;$('#fps').value=p.d.fps;$('#shot').value=p.d.shot;$('#pose').textContent='AI 分析';
+ refresh();backup(f,p.key);
+};
+
+/* 自動備份：選了影片就上傳到這個 App 的雲端空間（只有擁有者看得到），電腦端再同步到資料夾。
+   單檔上限 32 MiB，所以切成 30 MiB 一段；最後傳一個 JSON 清單記錄檔名與各段順序。 */
+let assetsP=null;try{assetsP=window.claude&&window.claude.use?Promise.resolve(window.claude.use('assets')).catch(()=>null):null}catch(e){}
+const PART=30*1024*1024,upBusy=new Set();
+function upSt(key,txt,cls){if(p.key!==key)return;const b=$('#up');b.hidden=!txt;b.textContent=txt||'';b.className='upst'+(cls?' '+cls:'')}
+$('#up').onclick=()=>{if($('#up').classList.contains('err')&&p.file)backup(p.file,p.key)};
+async function backup(f,key){
+ p.file=f;const rec=()=>p.key===key?p.d:(store.get(key)||{});
+ if(rec().up&&rec().up.size===f.size){upSt(key,'已備份 ✓','ok');return}
+ if(upBusy.has(key))return;
+ if(!assetsP){upSt(key,'');return}
+ upBusy.add(key);upSt(key,'準備備份…');let A=null;const parts=[];
+ try{
+  A=await assetsP;if(!A){upSt(key,'');return}
+  const n=Math.max(1,Math.ceil(f.size/PART)),type=f.type||'video/quicktime';
+  // 雲端只收 mp4／webm：iPhone 的 MOV 與 MP4 同屬 ISO 媒體格式，以 video/mp4 存；原始類型記在清單
+  const upT=type==='video/webm'?'video/webm':'video/mp4';
+  const put=async(b,t)=>{try{return await A.upload(b,{type:t})}catch(e){if(e&&e.code==='store_unavailable'){await new Promise(r=>setTimeout(r,1500));return A.upload(b,{type:t})}throw e}};
+  for(let i=0;i<n;i++){
+   upSt(key,n>1?`備份中 ${i+1}/${n}`:'備份中…');
+   const r=await put(f.slice(i*PART,Math.min(f.size,(i+1)*PART)),upT);
+   parts.push({id:r.id,size:r.sizeBytes})}
+  const d=rec(),man={app:'打擊分析',v:1,name:f.name,size:f.size,type,modified:f.lastModified,uploaded:new Date().toISOString(),parts,
+   data:{notes:d.notes,fps:d.fps,shot:d.shot,marks:d.marks,draws:d.draws}};
+  const m=await put(new Blob([JSON.stringify(man)]),'application/json');
+  const up={size:f.size,manifest:m.id,parts:parts.map(x=>x.id),at:man.uploaded};
+  if(p.key===key){p.d.up=up;save()}else{const s=store.get(key)||{};s.up=up;store.set(key,s)}
+  upSt(key,'已備份 ✓','ok');
+ }catch(e){upSt(key,`備份失敗（${(e&&e.code)||'error'}）・點我重試`,'err');console.warn('backup',e);for(const x of parts)try{await A.delete(x.id)}catch(_){}}
+ finally{upBusy.delete(key)}
+}
+/* 離線版（GitHub Pages、加入主畫面）：沒有 Claude 雲端空間，改用匯出／匯入；用 service worker 把整個 App 存在手機裡 */
+if(!assetsP){
+ $('#emptyTxt').textContent='從相簿選。影片和分析都只存在這支手機裡，沒網路也能用。';
+ $('#helpBk').textContent='沒網路也能用：第一次有網路打開時，整個 App（含 AI 模型）會存進手機。分析資料可以在「設定」匯出備份。';
+}
+const bat=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('bat:'))o[k]=store.get(k)}return o};
+$('#exp').onclick=async()=>{
+ save();const all=bat(),n=Object.keys(all).length;
+ if(!n){$('#expNote').textContent='還沒有任何影片的分析資料可以匯出。';return}
+ const d=new Date(),ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+ const name=`打擊分析-${ds}.json`,txt=JSON.stringify({app:'打擊分析',kind:'export',v:1,at:d.toISOString(),items:all});
+ const file=new File([txt],name,{type:'application/json'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});$('#expNote').textContent=`已匯出 ${n} 支影片的資料。`;return}}
+ catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000);$('#expNote').textContent=`已匯出 ${n} 支影片的資料（${name}）。`;
+};
+$('#imp').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());const items=j&&j.items;
+  if(!items||typeof items!=='object')throw 0;
+  let n=0;for(const [k,val] of Object.entries(items))if(k.startsWith('bat:')&&val&&typeof val==='object'){store.set(k,val);n++}
+  if(p.key&&items[p.key]){p.d=Object.assign(DEF(),store.get(p.key));$('#notes').value=p.d.notes;$('#fps').value=p.d.fps;$('#shot').value=p.d.shot;refresh();draw()}
+  $('#expNote').textContent=`已匯入 ${n} 支影片的資料，選同一支影片就會載回。`;
+ }catch(_){$('#expNote').textContent='這個檔案不是打擊分析的匯出檔。'}
+};
+if('serviceWorker' in navigator&&!assetsP&&(location.protocol==='https:'||location.hostname==='127.0.0.1')){
+ let reloading=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload()}});
+ const ask=w=>{const b=$('#upd');b.hidden=false;b.onclick=()=>{b.textContent='更新中…';w.postMessage('skip')}};
+ navigator.serviceWorker.register('sw.js').then(r=>{
+  if(r.waiting&&navigator.serviceWorker.controller)ask(r.waiting);
+  r.addEventListener('updatefound',()=>{const w=r.installing;if(!w)return;
+   w.addEventListener('statechange',()=>{if(w.state==='installed'){if(navigator.serviceWorker.controller)ask(w);else $('#ver').textContent='已存進手機，之後沒網路也能用。'}})});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})});
+ }).catch(e=>console.warn('sw',e));
+ navigator.serviceWorker.ready.then(()=>caches.keys()).then(ks=>{const k=ks.find(x=>x.startsWith('bat-app-'));if(k)$('#ver').textContent=`離線版 ${k.slice(8)}，已存在手機裡。`}).catch(()=>{});
+}
+v.onloadedmetadata=()=>{stage.style.aspectRatio=v.videoWidth+'/'+v.videoHeight;v.playbackRate=RATES[rateI];$('#swSec').hidden=!isLong();refresh()};
+
+function refresh(){paintMarks();phases();chips();ticks()}
+const step=()=>1/p.d.fps;
+function go(t){v.pause();v.currentTime=Math.max(0,Math.min(v.duration||0,t))}
+function stepBy(n){if(v.src)go(v.currentTime+n*step())}
+
+/* 播放、速度 */
+$('#play').onclick=()=>{if(!v.src)return;v.paused?v.play():v.pause()};
+$('#rate').onclick=()=>{rateI=(rateI+1)%RATES.length;v.playbackRate=RATES[rateI];$('#rate').textContent=RATES[rateI]+'x'};
+$('#back').onclick=()=>stepBy(-1);$('#fwd').onclick=()=>stepBy(1);
+document.addEventListener('keydown',e=>{if(e.target.matches('textarea,select'))return;
+ if(e.key==='ArrowLeft'){stepBy(-1);e.preventDefault()}if(e.key==='ArrowRight'){stepBy(1);e.preventDefault()}if(e.key===' '){$('#play').click();e.preventDefault()}});
+
+/* 撥輪：拖 14px 走一格 */
+const wheel=$('#wheel');wheel.insertAdjacentHTML('afterbegin',Array.from({length:40},(_,i)=>`<i style="left:${i*14}px"></i>`).join(''));
+let wx=null,wacc=0,woff=0;
+wheel.onpointerdown=e=>{wx=e.clientX;wacc=0;wheel.setPointerCapture(e.pointerId)};
+wheel.onpointermove=e=>{if(wx==null)return;const d=e.clientX-wx;wx=e.clientX;wacc+=d;woff=(woff+d)%14;
+ wheel.querySelectorAll('i').forEach((t,i)=>t.style.left=(i*14+woff)+'px');
+ while(Math.abs(wacc)>=14){stepBy(Math.sign(wacc));wacc-=Math.sign(wacc)*14}};
+wheel.onpointerup=wheel.onpointercancel=()=>wx=null;
+
+/* 時間軸 */
+const tl=$('#tl');
+function tlSeek(e){const r=tl.getBoundingClientRect();if(v.duration)go((e.clientX-r.left)/r.width*v.duration)}
+tl.onpointerdown=e=>{const m=e.target.closest('[data-j]');if(m){go(+m.dataset.j);return}tl.setPointerCapture(e.pointerId);tl.drag=1;tlSeek(e)};
+tl.onpointermove=e=>{if(tl.drag)tlSeek(e)};tl.onpointerup=tl.onpointercancel=()=>tl.drag=0;
+function ticks(){
+ if(!v.duration){$('#ticks').innerHTML='';$('#cov').innerHTML='';return}
+ const P=x=>(100*x/v.duration).toFixed(2)+'%';
+ $('#ticks').innerHTML=PH.filter(([k])=>p.d.marks[k]!=null).map(([k,n,c])=>`<span class="mk" data-j="${p.d.marks[k]}" title="${n}" style="left:${P(p.d.marks[k])};background:${c};width:6px;height:14px"></span>`).join('')
+  +(p.d.swing3||[]).map(([t])=>`<span class="sw" data-j="${t}" style="left:${P(t)}"></span>`).join('')
+  +Object.keys(p.d.man||{}).map(k=>`<span class="mk" data-j="${k}" title="手動骨架" style="left:${P(+k)};background:#fff;width:4px;height:8px;top:5px"></span>`).join('');
+ const F=p.d.pose?p.d.pose.frames:[];const seg=[];let s=null,l=null;
+ for(const f of F){if(s==null||f.t-l>0.2){if(s!=null)seg.push([s,l]);s=f.t}l=f.t}if(s!=null)seg.push([s,l]);
+ $('#cov').innerHTML=seg.map(([a,b])=>`<div class="cov" style="left:${P(a)};width:${P(b-a)}"></div>`).join('');
+}
+
+/* 追蹤：點一下要追的東西，記住那一小塊畫面（17×17，縮到寬 240 的灰階），逐格往後用正規化相關係數找最像的位置。
+   搜尋範圍跟著上一格的速度放大；相似度高才更新樣板，避免糊掉的格子把樣板帶歪。p.d.track = {pts:[[秒,x,y,相似度]]} */
+let tcv=null,tracking=false;const TW=240,HP=8,LOSTS=0.6;
+function grabF(){const w=TW,h=Math.round(TW*v.videoHeight/v.videoWidth);if(!tcv)tcv=document.createElement('canvas');if(tcv.width!==w||tcv.height!==h){tcv.width=w;tcv.height=h}
+ const x=tcv.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,w,h);const d=x.getImageData(0,0,w,h).data,gr=new Float32Array(w*h);
+ for(let i=0,j=0;i<gr.length;i++,j+=4)gr[i]=d[j]*.299+d[j+1]*.587+d[j+2]*.114;return {g:gr,w,h}}
+function tmpl(F,cx,cy){const n=(2*HP+1)**2,T=new Float32Array(n);let i=0,m=0;
+ for(let y=-HP;y<=HP;y++)for(let x=-HP;x<=HP;x++){const X=Math.min(F.w-1,Math.max(0,cx+x)),Y=Math.min(F.h-1,Math.max(0,cy+y));m+=T[i++]=F.g[Y*F.w+X]}
+ m/=n;let s=0;for(i=0;i<n;i++){T[i]-=m;s+=T[i]*T[i]}s=Math.sqrt(s)||1;for(i=0;i<n;i++)T[i]/=s;return T}
+function matchT(F,T,px,py,R){let best={x:Math.min(F.w-1-HP,Math.max(HP,px)),y:Math.min(F.h-1-HP,Math.max(HP,py)),s:-1};const n=T.length;
+ for(let cy=Math.max(HP,py-R);cy<=Math.min(F.h-1-HP,py+R);cy++)for(let cx=Math.max(HP,px-R);cx<=Math.min(F.w-1-HP,px+R);cx++){
+  let i=0,sum=0,sq=0,dot=0;
+  for(let y=-HP;y<=HP;y++){let o=(cy+y)*F.w+cx-HP;for(let x=0;x<=2*HP;x++,o++,i++){const q=F.g[o];sum+=q;sq+=q*q;dot+=q*T[i]}}
+  const vv=sq-sum*sum/n;if(vv<1)continue;const s=dot/Math.sqrt(vv);if(s>best.s)best={x:cx,y:cy,s}}
+ return best}
+function trackAt(t){const T=p.d.track&&p.d.track.pts;if(!T)return null;let b=null;for(const q of T)if(Math.abs(q[0]-t)<tol()&&(!b||Math.abs(q[0]-t)<Math.abs(b[0]-t)))b=q;return b}
+async function trackFrom(t0,u,w){
+ if(poseBusy||tracking||!v.videoWidth)return;tracking=true;p.cancel=false;v.pause();
+ const lab=document.querySelector('[data-t=track]').lastChild,bar=p.prog.querySelector('i');p.prog.style.display='block';bar.style.width='0';
+ p.trackUndo=p.d.track?JSON.parse(JSON.stringify(p.d.track)):null;
+ const dt=1/(p.d.fps||30),hit=p.d.marks.hit,end=Math.min(v.duration,hit!=null&&hit>t0?hit+0.6:t0+3);
+ const keep=(p.d.track&&p.d.track.pts||[]).filter(q=>q[0]<t0-dt/2),pts=[[+t0.toFixed(4),u,w,1]];let lost=null;
+ p.d.track={pts:keep.concat(pts)};
+ try{
+  await seek(v,t0);let F=grabF(),cx=Math.round(u*F.w),cy=Math.round(w*F.h),T=tmpl(F,cx,cy),vx=0,vy=0;
+  const n=Math.max(1,Math.round((end-t0)/dt));
+  for(let i=1;i<=n&&!p.cancel;i++){const t=t0+i*dt;if(t>v.duration)break;await seek(v,t);F=grabF();
+   const px=Math.round(cx+vx),py=Math.round(cy+vy),R=Math.min(70,Math.max(10,Math.round(Math.hypot(vx,vy)*1.5)+8));
+   const b=matchT(F,T,px,py,R);
+   if(b.s<LOSTS){lost=t;break} // 畫面糊掉或被擋住：停下來，不要黏到別的東西上
+   vx=b.x-cx;vy=b.y-cy;cx=b.x;cy=b.y;
+   pts.push([+t.toFixed(4),+(cx/F.w).toFixed(4),+(cy/F.h).toFixed(4),+Math.max(0,b.s).toFixed(2)]);
+   if(b.s>0.7)T=tmpl(F,cx,cy);
+   bar.style.width=(100*i/n)+'%';lab.textContent=Math.round(100*i/n)+'%・停';p.d.track={pts:keep.concat(pts)}}
+ }catch(e){console.warn('track',e)}
+ save();tracking=false;p.prog.style.display='none';lab.textContent='追蹤';
+ if(lost!=null){$('#toolHint').textContent=`在 ${lost.toFixed(2)} 秒跟丟了（畫面糊掉或被擋住）。已停在這一格：點一下手的位置，會從這裡接著追。`;await seek(v,lost)}
+ else{$('#toolHint').textContent=HINT.track;await seek(v,t0)}
+}
+
+/* 影片上的手勢：點一下播放，左右拖動逐格，畫圖模式時點／拖端點 */
+let g=null;
+/* 縮放：畫面座標(0–1) = t + 影片座標 × z；z=1 時 t=0 */
+const V={z:1,tx:0,ty:0},ZMAX=6;let vT='';
+function clampV(){V.z=Math.min(ZMAX,Math.max(1,V.z));V.tx=Math.min(0,Math.max(1-V.z,V.tx));V.ty=Math.min(0,Math.max(1-V.z,V.ty))}
+function applyV(){const s=V.z===1?'':`translate(${V.tx*100}%,${V.ty*100}%) scale(${V.z})`;
+ if(s!==vT){v.style.transform=s;vT=s;const b=$('#zoomb');b.hidden=V.z===1;b.textContent=V.z.toFixed(1)+'x ✕'}}
+function zoomAt(fx,fy,z){const cx=(fx-V.tx)/V.z,cy=(fy-V.ty)/V.z;V.z=z;clampV();V.tx=fx-cx*V.z;V.ty=fy-cy*V.z;clampV();applyV()}
+function resetV(){V.z=1;V.tx=V.ty=0;applyV()}
+$('#zoomb').onclick=resetV;
+const sf=(x,y)=>{const r=stage.getBoundingClientRect();return [(x-r.left)/r.width,(y-r.top)/r.height]};
+const touches=new Map();let pinch=null;
+function pinchState(){const [a,b]=[...touches.values()],A=sf(a.x,a.y),B=sf(b.x,b.y),r=stage.getBoundingClientRect();
+ return {m:[(A[0]+B[0])/2,(A[1]+B[1])/2],d:Math.hypot((A[0]-B[0])*r.width,(A[1]-B[1])*r.height)}}
+function startPinch(){const s=pinchState();pinch={m0:s.m,d0:Math.max(1,s.d),z0:V.z,c:[(s.m[0]-V.tx)/V.z,(s.m[1]-V.ty)/V.z]}}
+function movePinch(){const s=pinchState();V.z=pinch.z0*s.d/pinch.d0;clampV();V.tx=s.m[0]-pinch.c[0]*V.z;V.ty=s.m[1]-pinch.c[1]*V.z;clampV();applyV()}
+stage.addEventListener('wheel',e=>{if(!v.src)return;e.preventDefault();const [fx,fy]=sf(e.clientX,e.clientY);zoomAt(fx,fy,V.z*Math.exp(-e.deltaY*0.002))},{passive:false});
+['gesturestart','gesturechange'].forEach(t=>stage.addEventListener(t,e=>e.preventDefault()));
+function rel(e){const r=p.c.getBoundingClientRect();return [((e.clientX-r.left)/r.width-V.tx)/V.z,((e.clientY-r.top)/r.height-V.ty)/V.z,r]}
+stage.onpointerdown=e=>{
+ if(!v.src||e.target.closest('#zoomb'))return;stage.setPointerCapture(e.pointerId);
+ touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(touches.size===2){g=null;startPinch();return}
+ if(touches.size>2||pinch)return;
+ if(tracking)return;
+ const [u,w,r]=rel(e),near=(q,R)=>Math.hypot((q[0]-u)*r.width*V.z,(q[1]-w)*r.height*V.z)<R;
+ if(tool==='man'){v.pause();const S=editSkel(v.currentTime);let bi=-1,bd=1e9;
+  S.pts.forEach((q,i)=>{const d=Math.hypot((q[0]-u)*r.width*V.z,(q[1]-w)*r.height*V.z);if(d<bd){bd=d;bi=i}});
+  if(bd<24){g={mdrag:bi,S};return}
+  g={x:e.clientX,y:e.clientY,acc:0,moved:false,noTap:1};return}
+ if(tool==='track'){v.pause();const q=trackAt(v.currentTime);
+  if(q&&near([q[1],q[2]],32)){g={tdrag:[q[1],q[2]]};return}
+  g={x:e.clientX,y:e.clientY,acc:0,moved:false,tadd:[u,w]};return}
+ if(tool==='line'||tool==='angle'){
+  for(const d of p.d.draws)for(const q of d.pts)if(Math.hypot((q[0]-u)*r.width*V.z,(q[1]-w)*r.height*V.z)<22){g={drag:q};return}
+  g={add:[u,w]};return}
+ g={x:e.clientX,y:e.clientY,acc:0,moved:false};
+};
+stage.onpointermove=e=>{
+ if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinch){if(!pinch.end&&touches.size===2)movePinch();return}
+ if(!g)return;
+ const cl=x=>Math.min(1,Math.max(0,x));
+ if(g.mdrag!=null){const [u,w]=rel(e),S=g.S;p.hist=p.hist||[];
+  if(!S.saved){p.d.man=p.d.man||{};p.d.man[S.key]=S.pts;S.saved=true;p.hist.push({key:S.key,created:true})}
+  else if(!g.rec)p.hist.push({key:S.key,i:g.mdrag,old:S.pts[g.mdrag].slice()});
+  g.rec=true;S.pts[g.mdrag]=[cl(u),cl(w)];return}
+ if(g.tdrag){const [u,w]=rel(e);g.tdrag=[cl(u),cl(w)];g.tmoved=true;return}
+ if(g.drag){const [u,w]=rel(e);g.drag[0]=cl(u);g.drag[1]=cl(w);return}
+ if(g.add)return;
+ const d=e.clientX-g.x;g.x=e.clientX;g.acc+=d;if(Math.abs(g.acc)>6)g.moved=true;
+ while(Math.abs(g.acc)>=10){stepBy(Math.sign(g.acc));g.acc-=Math.sign(g.acc)*10}};
+function endTouch(e){touches.delete(e.pointerId);if(!pinch)return false;if(touches.size<2)pinch.end=true;if(!touches.size)pinch=null;g=null;return true}
+stage.onpointerup=e=>{if(endTouch(e))return;if(!g)return;
+ if(g.mdrag!=null){if(g.rec){save();ticks()}}
+ else if(g.tdrag){if(g.tmoved)trackFrom(v.currentTime,...g.tdrag)}
+ else if(g.tadd){if(!g.moved)trackFrom(v.currentTime,...g.tadd)}
+ else if(g.noTap){}
+ else if(g.drag)save();
+ else if(g.add){p.pend.push(g.add);if(p.pend.length>=(tool==='line'?2:3)){p.d.draws.push({k:tool,pts:p.pend});p.pend=[];save()}}
+ else if(!g.moved){v.paused?v.play():v.pause()}
+ g=null};
+stage.onpointercancel=e=>{endTouch(e);g=null};
+
+/* 工具列 */
+const HINT={line:'在影片上點兩下畫線；拖動端點可以修改。',angle:'依序點三下，中間那點是頂點；拖動端點可以修改。',
+ man:'停在要看的那一格，把綠色骨架的點拖到打者身上（有 AI 結果會先放 AI 的位置）。拖過的格子會存起來，時間軸上有白色小刻度；數據卡會用這副骨架計算。',
+ track:'在影片上點一下要追的東西（例如握棒的手），會從這一格往後追到擊球後約 0.6 秒。跟丟時會自動停在那一格，點一下手的位置就從那裡接著追；追歪了也可以把藍色圈拖回正確位置重追。追蹤中再按一次「追蹤」可停止。'};
+const TOOLS=['line','angle','man','track'];
+$('#dock').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
+ if(t==='skel'){showSkel=!showSkel;b.classList.toggle('on',showSkel)}
+ if(t==='trail'){showTrail=!showTrail;b.classList.toggle('on',showTrail)}
+ if(TOOLS.includes(t)){if(t==='track'&&tracking){p.cancel=true;return}
+  tool=tool===t?'':t;p.pend=[];TOOLS.forEach(k=>document.querySelector(`[data-t=${k}]`).classList.toggle('on',k===tool));
+  $('#toolHint').textContent=HINT[tool]||'';$('#hint').textContent=tool?'編輯中・兩指可縮放・再點一次工具結束':'點一下播放・左右拖動逐格・兩指縮放'}
+ if(t==='undo'){
+  if(tool==='man'){const h=(p.hist||[]).pop();if(h&&p.d.man[h.key]){if(h.created)delete p.d.man[h.key];else p.d.man[h.key][h.i]=h.old;save();ticks()}}
+  else if(tool==='track'){if(p.trackUndo!==undefined&&!tracking){p.d.track=p.trackUndo;p.trackUndo=undefined;save()}}
+  else{if(p.pend.length)p.pend=[];else p.d.draws.pop();save()}}
+ if(t==='clear'){if(b.dataset.sure){
+   if(tool==='man'){const k=manKey(v.currentTime);if(k){delete p.d.man[k];p.hist=[]}ticks()}
+   else if(tool==='track'){if(!tracking){p.trackUndo=p.d.track;p.d.track=null}}
+   else{p.d.draws=[];p.pend=[]}
+   save();b.lastChild.textContent='清除';delete b.dataset.sure}
+  else{b.dataset.sure=1;b.lastChild.textContent='再按確認';setTimeout(()=>{delete b.dataset.sure;b.lastChild.textContent='清除'},2500)}}
+};
+
+/* AI 分析、找揮棒 */
+$('#pose').onclick=async e=>{if(!v.src)return;await analyze(e.currentTarget);ticks()};
+$('#scan').onclick=async e=>{const b=e.currentTarget;if(!v.src||poseBusy)return;b.disabled=true;p.cancel=false;
+ p.d.swing3=await poseScan(b);save();b.disabled=false;b.textContent=`重新找（${p.d.swing3.length} 下）`;refresh();if(p.d.swing3.length)go(p.d.swing3[0][0])};
+function chips(){const L=p.d.swing3||[];
+ $('#chips').innerHTML=L.length?L.map(([t],i)=>`<button data-j="${t}">第 ${i+1} 下・${t.toFixed(1)}s</button>`).join(''):'<span class="note">還沒找過</span>'}
+$('#chips').onclick=e=>{const b=e.target.closest('[data-j]');if(b)go(+b.dataset.j)};
+
+/* 階段 */
+$('#marks').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||!v.src)return;const m=b.dataset.m;
+ if(p.d.marks[m]!=null&&Math.abs(p.d.marks[m]-v.currentTime)<1e-3)delete p.d.marks[m];else p.d.marks[m]=v.currentTime;save();refresh()};
+function paintMarks(){document.querySelectorAll('[data-m]').forEach(b=>{const t=p.d.marks[b.dataset.m];b.classList.toggle('set',t!=null);b.querySelector('small').textContent=t!=null?t.toFixed(2)+'s':'—'})}
+function phases(){
+ const D=[['lift','land','起腳 → 落地'],['land','swing','落地 → 啟動'],['swing','hit','啟動 → 擊球'],['lift','hit','起腳 → 擊球（全程）']];
+ const vals=D.map(([a,b])=>p.d.marks[a]!=null&&p.d.marks[b]!=null?(p.d.marks[b]-p.d.marks[a])*real():null);
+ const mx=Math.max(0.001,...vals.filter(x=>x!=null).map(Math.abs));
+ $('#phase').innerHTML=D.map(([,,n],i)=>`<div class="r"><span>${n}</span><b>${vals[i]!=null?vals[i].toFixed(3)+' s':'—'}</b><div class="bar"><i style="width:${vals[i]!=null?Math.abs(vals[i])/mx*100:0}%"></i></div></div>`).join('');
+}
+
+/* 分頁、筆記、設定 */
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+ ['data','time','notes','opt'].forEach(k=>$('#p-'+k).hidden=k!==b.dataset.p)};
+$('#notes').oninput=e=>{p.d.notes=e.target.value;save()};
+$('#fps').onchange=e=>{p.d.fps=+e.target.value;save();phases()};
+$('#shot').onchange=e=>{p.d.shot=+e.target.value;save();phases()};
+
+/* 數據卡 */
+const CARDS=[['fe','前手肘',v=>v.toFixed(0)+'°'],['be','後手肘',v=>v.toFixed(0)+'°'],['fk','前膝',v=>v.toFixed(0)+'°'],['bk','後膝',v=>v.toFixed(0)+'°'],
+ ['lean','身體傾斜',v=>Math.abs(v).toFixed(0)+'°'],['sep','髖肩旋轉差',v=>v.toFixed(0)+'°'],['head','頭部位移（左右／上下，佔軀幹長）',v=>v||'—',1]];
+let lastCards='';
+function cards(){
+ const m=v.src?metrics(v.currentTime):null,h=v.src&&p.d.marks.hit!=null?metrics(p.d.marks.hit):null;
+ const s=CARDS.map(([k,n,f,w])=>`<div class="card${w?' wide':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div></div>`).join('');
+ if(s!==lastCards){$('#cards').innerHTML=s;lastCards=s}
+}
+
+/* 繪製 */
+function draw(){
+ const c=p.c,dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;
+ if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+ const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+ if(!v.src)return;const now=v.currentTime,FR=frames();
+ const X=u=>(V.tx+u*V.z)*W,Y=w=>(V.ty+w*V.z)*H;
+ const TR=p.d.track&&p.d.track.pts;
+ if(TR&&TR.length&&(showTrail||tool==='track')){ // 追蹤軌跡：從開始追的那格畫到現在，越近越亮；相似度低的段用虛線
+  const near=TR.filter(q=>q[0]<=now+1e-3);
+  for(let i=1;i<near.length;i++){const a=near[i-1],b=near[i];if(b[0]-a[0]>0.2)continue;
+   x.setLineDash(b[3]<0.5?[4,4]:[]);x.strokeStyle=`rgba(108,196,255,${0.3+0.7*i/near.length})`;x.lineWidth=3;x.lineCap='round';
+   x.beginPath();x.moveTo(X(a[1]),Y(a[2]));x.lineTo(X(b[1]),Y(b[2]));x.stroke()}
+  x.setLineDash([])}
+ else if(FR&&FR.length&&showTrail){ // 手部軌跡：從起腳（或這一段的開頭）畫到現在，越近越亮
+  const near=FR.filter(f=>f.t<=now+1e-3&&f.t>=(p.d.marks.lift!=null&&p.d.marks.lift<=now?p.d.marks.lift:now-1.2));
+  for(const [k,col] of [[5,'255,122,61'],[6,'255,225,77']])for(let i=1;i<near.length;i++){
+   const a=near[i-1].p[k],b=near[i].p[k];if(near[i].t-near[i-1].t>0.2||a[2]===-1||b[2]===-1)continue;
+   x.strokeStyle=`rgba(${col},${0.25+0.75*i/near.length})`;x.lineWidth=3;x.beginPath();x.moveTo(X(a[0]),Y(a[1]));x.lineTo(X(b[0]),Y(b[1]));x.stroke()}}
+ if(tool==='track'){const q=g&&g.tdrag?[0,...g.tdrag]:trackAt(now);
+  if(q){x.strokeStyle='#6cc4ff';x.lineWidth=2.5;x.beginPath();x.arc(X(q[1]),Y(q[2]),14,0,7);x.stroke();x.beginPath();x.arc(X(q[1]),Y(q[2]),2.5,0,7);x.fillStyle='#6cc4ff';x.fill()}}
+ if(tool==='man'){const S=editSkel(now),P=k=>S.pts[IDX.indexOf(k)];
+  x.strokeStyle=S.saved?'#7be08a':'rgba(123,224,138,.7)';x.lineWidth=3;x.lineCap='round';x.setLineDash(S.saved?[]:[6,5]);
+  for(const [a,b] of BONES){x.beginPath();x.moveTo(X(P(a)[0]),Y(P(a)[1]));x.lineTo(X(P(b)[0]),Y(P(b)[1]));x.stroke()}
+  x.setLineDash([]);for(const q of S.pts){x.beginPath();x.arc(X(q[0]),Y(q[1]),8,0,7);x.fillStyle='rgba(0,0,0,.45)';x.fill();x.strokeStyle='#7be08a';x.lineWidth=2.5;x.stroke()}}
+ else if(showSkel){const m=lmAt(now);
+  if(m){x.strokeStyle=m.man?'#7be08a':'#ff7a3d';x.lineWidth=3;x.lineCap='round';
+   for(const [a,b] of BONES){if(m.unk[a]||m.unk[b])continue;x.setLineDash(m.est[a]||m.est[b]?[5,5]:[]);x.beginPath();x.moveTo(X(m[a][0]),Y(m[a][1]));x.lineTo(X(m[b][0]),Y(m[b][1]));x.stroke()}
+   x.setLineDash([]);x.lineWidth=2;
+   for(const k of IDX){if(m.unk[k])continue;x.beginPath();x.arc(X(m[k][0]),Y(m[k][1]),k?3.5:5,0,7);if(m.est[k]){x.strokeStyle='#fff';x.stroke()}else{x.fillStyle='#fff';x.fill()}}}}
+ x.font='600 14px Barlow,system-ui,sans-serif';x.lineWidth=2.5;
+ const all=p.d.draws.concat(p.pend.length?[{k:tool,pts:p.pend,tmp:1}]:[]);
+ for(const d of all){
+  const q=d.pts.map(([u,w])=>[X(u),Y(w)]);x.strokeStyle='#ffe14d';x.fillStyle='#ffe14d';
+  x.beginPath();q.forEach((s,i)=>i?x.lineTo(...s):x.moveTo(...s));x.stroke();
+  q.forEach(s=>{x.beginPath();x.arc(...s,tool?7:4,0,7);x.fill()});
+  if(d.tmp)continue;let lab;
+  if(d.k==='line'){const a=Math.abs(Math.atan2(q[0][1]-q[1][1],q[1][0]-q[0][0])*180/Math.PI);lab=(a>90?180-a:a).toFixed(0)+'°'}else lab=ang(q[0],q[1],q[2]).toFixed(0)+'°';
+  const at=q[1];x.fillStyle='rgba(0,0,0,.7)';const w=x.measureText(lab).width+10;x.fillRect(at[0]+8,at[1]-22,w,22);x.fillStyle='#ffe14d';x.fillText(lab,at[0]+13,at[1]-6);
+ }
+}
+function loop(){
+ draw();
+ if(v.src&&v.duration){const t=v.currentTime,P=100*t/v.duration+'%';$('#fill').style.width=P;$('#knob').style.left=P;
+  $('#tNow').textContent=t.toFixed(3)+' s';
+  const h=p.d.marks.hit;$('#tHit').hidden=h==null;if(h!=null)$('#tHit').textContent='距擊球 '+((t-h)*real()>=0?'+':'')+((t-h)*real()).toFixed(3)+' s';
+  const ph=PH.find(([k])=>p.d.marks[k]!=null&&Math.abs(p.d.marks[k]-t)<0.5/p.d.fps);$('#tPh').hidden=!ph;if(ph)$('#tPh').textContent=ph[1];
+  $('#play').textContent=v.paused?'▶ 播放':'❚❚ 暫停'}
+ cards();requestAnimationFrame(loop);
+}
+refresh();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
