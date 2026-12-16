@@ -1,5 +1,5 @@
 /* 打擊分析離線版：把整個 App 存進手機。每次發布新版要改 VERSION，手機才會發現有更新。 */
-const VERSION = 'v14';
+const VERSION = 'v15';
 const CACHE = 'bat-app-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',

@@ -122,6 +122,7 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 .card .h{font-size:12px;color:var(--mute)}
 .card .h b{color:var(--acc);font-weight:600}
 .card.wide{grid-column:1/-1}
+.card .ref{margin-top:2px;line-height:1.3}.card .ref.in{color:var(--c3)}.card .ref.out{color:var(--acc)}
 .rows .r{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .rows .bar{grid-column:1/-1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
 .rows .bar i{display:block;height:100%;background:var(--acc)}
@@ -132,7 +133,8 @@ details{margin-top:18px;color:var(--mute);font-size:14px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
 </style>
 <div class="tabs" id="tabs"><button data-p="data" class="on">數據</button><button data-p="time">時間</button><button data-p="notes">筆記</button><button data-p="opt">設定</button></div>
-<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。</p></div>
+<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。</p>
+<p class="note">卡片最下面的「大學打者」是中間一半的人落在的範圍（綠色＝在範圍內，橘色＝超出）。資料來自 Driveline OpenBiomechanics 公開打擊資料（CC BY-NC-SA 4.0）：677 次揮棒、98 位打者，多數是大學程度，用 3D 動作捕捉量測。手機影片是平面的，角度會跟著拍攝方向變，只能當大概參考，不是標準答案。要比得準：前膝從捕手後方或投手方向拍（看得到打者側面輪廓）；身體傾斜從打者正面或正背面拍；髖肩旋轉差從打者正後方拍。方向不對時，膝蓋會看起來比較直、傾斜會看起來比較小。</p></div>
 <div class="pane" id="p-time" hidden><div class="rows" id="phase"></div><p class="note">慢動作影片請到「設定」選實際拍攝格率，時間才會換成真實秒數。</p></div>
 <div class="pane" id="p-notes" hidden><textarea id="notes" placeholder="例如：跨步太早、頭往前衝"></textarea></div>
 <div class="pane" id="p-opt" hidden><div class="opt">
@@ -582,10 +584,39 @@ $('#shot').onchange=e=>{p.d.shot=+e.target.value;save();phases()};
 /* 數據卡 */
 const CARDS=[['fe','前手肘',v=>v.toFixed(0)+'°'],['be','後手肘',v=>v.toFixed(0)+'°'],['fk','前膝',v=>v.toFixed(0)+'°'],['bk','後膝',v=>v.toFixed(0)+'°'],
  ['lean','身體傾斜',v=>Math.abs(v).toFixed(0)+'°'],['sep','髖肩旋轉差',v=>v.toFixed(0)+'°'],['head','頭部位移（左右／上下，佔軀幹長）',v=>v||'—',1]];
+/* 參考值：Driveline OpenBiomechanics 打擊資料（CC BY-NC-SA 4.0），677 次揮棒、98 位打者，多數為大學程度，3D 動作捕捉。
+   lo/hi 是中間一半（第 25～75 百分位）。前膝原資料是彎曲角（伸直＝0°），這裡換成 App 用的夾角（伸直＝180°）。 */
+const REF={
+ fk:{at:'land',lo:130,hi:141,med:135,lab:'落地時'},       // lead_knee_launchpos_x：彎曲 39.5–50.5°，中位 44.7°
+ sep:{at:'land',lo:13,hi:23,med:18,lab:'落地時'},         // torso_pelvis_launchpos_x：|−23.1|–|−13.1|°，中位 18.4°
+ lean:{at:'max',lo:28,hi:38,med:33,lab:'起腳到擊球最大'}   // torso_swing_max_y：28.0–38.1°，中位 33.4°
+};
+let refMemo={key:'',src:null,man:null,val:{}};
+function refVal(k,r){
+ const key=p.key+JSON.stringify(p.d.marks)+JSON.stringify(p.d.man||{});
+ if(refMemo.key!==key||refMemo.src!==p.d.pose){refMemo={key,src:p.d.pose,val:{}}}
+ if(!(k in refMemo.val))refMemo.val[k]=refCalc(k,r);
+ return refMemo.val[k];
+}
+function refCalc(k,r){
+ const mk=p.d.marks;
+ if(r.at==='land'){if(mk.land==null)return {miss:'標好「跨步落地」才能比對'};const m=metrics(mk.land);return {v:m&&m[k]}}
+ const FR=frames(),a=mk.lift??mk.land??(FR&&FR.length?FR[0].t:null),b=mk.hit;
+ if(a==null||b==null)return {miss:'標好「擊球」才能比對'};
+ let best=null;const ts=new Set([a,b]);(FR||[]).forEach(f=>{if(f.t>=a&&f.t<=b)ts.add(f.t)});Object.keys(p.d.man||{}).map(Number).forEach(t=>{if(t>=a&&t<=b)ts.add(t)});
+ for(const t of ts){const m=metrics(t);if(m&&m[k]!=null&&(best==null||Math.abs(m[k])>best))best=Math.abs(m[k])}
+ return {v:best};
+}
 let lastCards='';
 function cards(){
  const m=v.src?metrics(v.currentTime):null,h=v.src&&p.d.marks.hit!=null?metrics(p.d.marks.hit):null;
- const s=CARDS.map(([k,n,f,w])=>`<div class="card${w?' wide':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div></div>`).join('');
+ const s=CARDS.map(([k,n,f,w])=>{
+  const r=REF[k];let ref='';
+  if(r){const x=v.src?refVal(k,r):{miss:''};
+   if(x.miss)ref=`<div class="h ref">大學打者 ${r.lo}–${r.hi}°・${x.miss}</div>`;
+   else if(x.v!=null){const a=Math.abs(x.v),inn=a>=r.lo&&a<=r.hi;ref=`<div class="h ref ${inn?'in':'out'}">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°${inn?'':a<r.lo?'（偏小）':'（偏大）'}</div>`}
+   else ref=`<div class="h ref">大學打者 ${r.lo}–${r.hi}°・${r.lab}那格缺點</div>`}
+  return `<div class="card${w?' wide':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div>${ref}</div>`}).join('');
  if(s!==lastCards){$('#cards').innerHTML=s;lastCards=s}
 }
 
