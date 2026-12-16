@@ -359,7 +359,7 @@ $('#imp').onchange=async e=>{
   $('#expNote').textContent=`已匯入 ${n} 支影片的資料，選同一支影片就會載回。`;
  }catch(_){$('#expNote').textContent='這個檔案不是打擊分析的匯出檔。'}
 };
-if('serviceWorker' in navigator&&!assetsP&&(location.protocol==='https:'||location.hostname==='127.0.0.1')){
+if('serviceWorker' in navigator&&!assetsP&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost')){
  let reloading=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload()}});
  const ask=w=>{const b=$('#upd');b.hidden=false;b.onclick=()=>{b.textContent='更新中…';w.postMessage('skip')}};
