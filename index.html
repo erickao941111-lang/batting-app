@@ -177,7 +177,18 @@ function getPose(){
  pose.onResults(r=>poseCb&&poseCb(r));
  return pose;
 }
-const seek=(v,t)=>new Promise(res=>{const h=()=>{v.removeEventListener('seeked',h);res()};v.addEventListener('seeked',h);v.currentTime=t});
+// iOS 偶爾不發 seeked（例如跳到同一格），等 1.5 秒就當作跳好了，避免整個分析卡死
+const seek=(v,t)=>new Promise(res=>{let done=false;const fin=()=>{if(done)return;done=true;v.removeEventListener('seeked',fin);clearTimeout(to);res()};
+ const to=setTimeout(fin,1500);v.addEventListener('seeked',fin);v.currentTime=t});
+// 模型內部只用 256 像素，直接丟 4K／1080p 原畫面給 GPU 很慢：先畫到長邊 720 的小畫布再送
+const AIW=720;let aiCv=null;
+function aiImg(v){
+ const vw=v.videoWidth||1,vh=v.videoHeight||1,s=Math.min(1,AIW/Math.max(vw,vh));
+ if(!aiCv)aiCv=document.createElement('canvas');
+ const w=Math.round(vw*s),h=Math.round(vh*s);if(aiCv.width!==w||aiCv.height!==h){aiCv.width=w;aiCv.height=h}
+ aiCv.getContext('2d').drawImage(v,0,0,w,h);return aiCv;
+}
+const sendPose=(ps,v)=>new Promise(res=>{poseCb=res;ps.send({image:aiImg(v)})});
 const LONG=8; // 超過 8 秒視為多下揮棒的長影片，只分析目前位置附近
 async function analyze(btn){
  if(poseBusy){if(p.cancel!==undefined)p.cancel=true;return}
@@ -188,14 +199,19 @@ async function analyze(btn){
  const ps=getPose();const frames=[];const v=p.v,ar=v.videoWidth/v.videoHeight;
  const dt=Math.max(1/30,1/p.d.fps);const t0=v.currentTime;
  const long=v.duration>LONG,from=long?Math.max(0,t0-2.5):0,to=long?Math.min(v.duration,t0+1.5):v.duration;const n=Math.floor((to-from)/dt);
+ const hint=$('#toolHint'),T0=performance.now();let tSeek=0,tPose=0,warm=0;
  try{
+  btn.textContent='準備模型…';
   for(let i=0;i<=n&&!p.cancel;i++){
-   const t=from+i*dt;await seek(v,t);
-   const r=await new Promise(res=>{poseCb=res;ps.send({image:v})});
+   const t=from+i*dt,a=performance.now();await seek(v,t);const b=performance.now();
+   const r=await sendPose(ps,v);const c=performance.now();
+   if(i===0)warm=c-b;else{tSeek+=b-a;tPose+=c-b}
    const lm=r.poseLandmarks;
    if(lm)frames.push({t:+t.toFixed(4),p:IDX.map(k=>[+lm[k].x.toFixed(4),+lm[k].y.toFixed(4),+(lm[k].visibility||0).toFixed(2)])});
    bar.style.width=(100*i/n)+'%';btn.textContent=`${Math.round(100*i/n)}%・取消`;
+   if(i>0)hint.textContent=`AI 分析中：第 ${i}/${n} 格，每格跳格 ${Math.round(tSeek/i)} ms＋骨架 ${Math.round(tPose/i)} ms（影片 ${v.videoWidth}×${v.videoHeight}）`;
   }
+  hint.textContent=`AI 分析 ${n+1} 格，共 ${((performance.now()-T0)/1000).toFixed(1)} 秒；模型暖機 ${Math.round(warm)} ms，每格跳格 ${Math.round(tSeek/Math.max(1,n))} ms＋骨架 ${Math.round(tPose/Math.max(1,n))} ms（影片 ${v.videoWidth}×${v.videoHeight}）`;
   if(!p.cancel){
    const old=long&&p.d.pose?p.d.pose.frames.filter(f=>f.t<from-1e-3||f.t>to+1e-3):[];
    p.d.pose={ar,frames:old.concat(frames).sort((a,b)=>a.t-b.t)};save(p);
@@ -244,7 +260,7 @@ async function poseScan(btn){ // 每秒抽 5 格跑骨架，用手腕速度找�
  try{await loadAssets()}catch(e){return []}
  const ps=getPose(),v=p.v,ar=v.videoWidth/v.videoHeight,t0=v.currentTime,sp=[];let prev=null;poseBusy=true;
  for(let t=0;t<v.duration&&!p.cancel;t+=0.2){await seek(v,t);
-  const r=await new Promise(res=>{poseCb=res;ps.send({image:v})});const lm=r.poseLandmarks;
+  const r=await sendPose(ps,v);const lm=r.poseLandmarks;
   if(lm){const w=[lm[15],lm[16]];if(prev)sp.push([t,(Math.hypot((w[0].x-prev[0].x)*ar,w[0].y-prev[0].y)+Math.hypot((w[1].x-prev[1].x)*ar,w[1].y-prev[1].y))/0.2]);prev=w}else prev=null;
   btn.textContent=`找揮棒中 ${Math.round(100*t/v.duration)}%`;p.prog.style.display='block';p.prog.querySelector('i').style.width=(100*t/v.duration)+'%'}
  poseCb=null;poseBusy=false;p.prog.style.display='none';await seek(v,t0);
