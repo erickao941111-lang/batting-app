@@ -124,6 +124,9 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 .card .h b{color:var(--acc);font-weight:600}
 .card.wide{grid-column:1/-1}
 .card .ref{margin-top:2px;line-height:1.3}.card .ref.in{color:var(--c3)}.card .ref.out{color:var(--acc)}
+.card.dim .v,.card.dim .h b{color:var(--mute);opacity:.55}
+.view{display:block;width:100%;text-align:left;margin-bottom:8px;padding:8px 10px;font-size:13px;line-height:1.4;border-radius:12px;background:var(--panel);color:var(--mute);min-height:44px}
+.view.in{border-color:var(--c3)}.view.out{border-color:var(--acc);color:var(--ink)}
 .rows .r{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .rows .bar{grid-column:1/-1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
 .rows .bar i{display:block;height:100%;background:var(--acc)}
@@ -134,8 +137,8 @@ details{margin-top:18px;color:var(--mute);font-size:14px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
 </style>
 <div class="tabs" id="tabs"><button data-p="data" class="on">數據</button><button data-p="time">時間</button><button data-p="notes">筆記</button><button data-p="opt">設定</button></div>
-<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。重心（紫點）是用各部位的標準體重比例從骨架推算的估計值，空心表示有部位是推算或缺點；「重心位置」要從打者正面拍、雙腳在畫面上左右分得開才算得出來，0% 是在後腳正上方，100% 是在前腳正上方。</p>
-<p class="note">卡片最下面的「大學打者」是中間一半的人落在的範圍（綠色＝在範圍內，橘色＝超出）。資料來自 Driveline OpenBiomechanics 公開打擊資料（CC BY-NC-SA 4.0）：677 次揮棒、98 位打者，多數是大學程度，用 3D 動作捕捉量測。手機影片是平面的，角度會跟著拍攝方向變，只能當大概參考，不是標準答案。要比得準：前膝從捕手後方或投手方向拍（看得到打者側面輪廓）；身體傾斜從打者正面或正背面拍；髖肩旋轉差從打者正後方拍。方向不對時，膝蓋會看起來比較直、傾斜會看起來比較小。</p></div>
+<div class="pane" id="p-data"><button id="view" class="view" hidden></button><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。卡片上面那條會自動判斷拍攝方向（看起腳那格兩肩、兩髖在畫面上有多寬），方向量不準的卡片會變灰並註明，不比對範圍；判斷錯了可以點它手動改。重心（紫點）是用各部位的標準體重比例從骨架推算的估計值，空心表示有部位是推算或缺點；「重心位置」要從打者正面拍、雙腳在畫面上左右分得開才算得出來，0% 是在後腳正上方，100% 是在前腳正上方。</p>
+<p class="note">卡片最下面的「大學打者」是中間一半的人落在的範圍（綠色＝在範圍內，橘色＝超出）。資料來自 Driveline OpenBiomechanics 公開打擊資料（CC BY-NC-SA 4.0）：677 次揮棒、98 位打者，多數是大學程度，用 3D 動作捕捉量測。手機影片是平面的，角度會跟著拍攝方向變，只能當大概參考，不是標準答案；最可靠的用法是固定同一個機位，跟自己之前的影片比。要比得準：鏡頭擺在打者正面或背面、跟投球方向垂直、高度約在腰部，整個人入鏡。前腳是朝投手方向跨出去的，膝蓋彎曲要從這個方向才看得到；從捕手後方或投手方向拍，膝蓋會看起來比較直、傾斜會看起來比較小。髖肩旋轉差是繞著身體轉，單一鏡頭從哪個方向都量不到真正的角度，所以不比對。</p></div>
 <div class="pane" id="p-time" hidden><div class="rows" id="phase"></div><p class="note">慢動作影片請到「設定」選實際拍攝格率，時間才會換成真實秒數。</p></div>
 <div class="pane" id="p-notes" hidden><textarea id="notes" placeholder="例如：跨步太早、頭往前衝"></textarea></div>
 <div class="pane" id="p-opt" hidden><div class="opt">
@@ -631,16 +634,54 @@ function refCalc(k,r){
  for(const t of ts){const m=metrics(t);if(m&&m[k]!=null&&(best==null||Math.abs(m[k])>best))best=Math.abs(m[k])}
  return {v:best};
 }
+/* 拍攝方向：看預備姿勢（起腳那格起 0.4 秒；沒標起腳就用最前面）兩肩、兩髖在畫面上的左右寬度，除以軀幹長。
+   鏡頭在打者正面或背後（跟投球方向垂直）時肩、髖最寬；在捕手後方或投手方向時兩肩、兩髖前後重疊，看起來很窄。
+   正常成人肩寬約為軀幹長 0.75 倍、MediaPipe 兩髖點約 0.45 倍，換算成 0（重疊）～1（全寬）的分數取中位數。 */
+const VIEWS={perp:'打者正面或背面',along:'捕手後方或投手方向',oblique:'斜角'};
+const VALID={fk:'perp',bk:'perp',lean:'perp',com:'perp',head:'perp'}; // 這幾項只有正面／背面拍才量得準
+let viewMemo={key:'',src:null,val:null};
+function viewAuto(){
+ const key=p.key+JSON.stringify(p.d.marks.lift)+JSON.stringify(p.d.man||{});
+ if(viewMemo.key===key&&viewMemo.src===p.d.pose)return viewMemo.val;
+ const FR=frames()||[],man=Object.keys(p.d.man||{}).map(Number);
+ const t0=p.d.marks.lift??Math.min(FR.length?FR[0].t:Infinity,...man);let val=null;
+ if(isFinite(t0)){
+  const ar=(v.videoWidth/v.videoHeight)||(p.d.pose&&p.d.pose.ar)||1,sc=[];
+  for(const t of FR.map(f=>f.t).concat(man))if(t>=t0-1e-3&&t<=t0+0.4){const m=lmAt(t);
+   if(!m||[11,12,23,24].some(k=>m.unk[k]||m.est[k]))continue;
+   const sh=mid(m[11],m[12]),hp=mid(m[23],m[24]),torso=Math.hypot((sh[0]-hp[0])*ar,sh[1]-hp[1]);if(!torso)continue;
+   sc.push((Math.abs(m[11][0]-m[12][0])*ar/torso/0.75+Math.abs(m[23][0]-m[24][0])*ar/torso/0.45)/2)}
+  if(sc.length){sc.sort((a,b)=>a-b);const s=sc[sc.length>>1];val={s,view:s>=0.6?'perp':s<=0.3?'along':'oblique'}}}
+ viewMemo={key,src:p.d.pose,val};return val;
+}
+const viewNow=()=>p.d.view?{view:p.d.view,man:true}:viewAuto();
+function paintView(){
+ const el=$('#view');if(!v.src){el.hidden=true;return}el.hidden=false;
+ const x=viewNow();let t,cls='';
+ if(!x)t='拍攝方向：還不能判斷（先按「AI 分析」或用「姿勢」擺好起腳那格的骨架）';
+ else{t=`拍攝方向：${VIEWS[x.view]}（${x.man?'手動指定':'自動判斷'}）`;
+  if(x.view==='perp'){t+='。前膝、後膝、身體傾斜、重心、頭部位移可以看。';cls='in'}
+  else if(x.view==='along'){t+='。這個方向量不準膝蓋、身體傾斜、重心和頭部左右移動，要比對請改從打者正面或背面拍。';cls='out'}
+  else{t+='。數字只能看同一機位的變化，要比對請把鏡頭擺到打者正面或背面。';cls='out'}}
+ t+=' 點這裡可以手動改。';
+ if(el.textContent!==t){el.textContent=t;el.className='view '+cls}
+}
+$('#view').onclick=()=>{const o=[undefined,'perp','along','oblique'];p.d.view=o[(o.indexOf(p.d.view)+1)%o.length];if(!p.d.view)delete p.d.view;save()};
 let lastCards='';
 function cards(){
- const m=v.src?metrics(v.currentTime):null,h=v.src&&p.d.marks.hit!=null?metrics(p.d.marks.hit):null;
+ const m=v.src?metrics(v.currentTime):null,h=v.src&&p.d.marks.hit!=null?metrics(p.d.marks.hit):null,vw=v.src?viewNow():null;
+ paintView();
  const s=CARDS.map(([k,n,f,w])=>{
-  const r=REF[k];let ref='';
-  if(r){const x=v.src?refVal(k,r):{miss:''};
+  const r=REF[k],need=VALID[k],bad=vw&&need&&vw.view!==need&&vw.view!=='oblique',loose=vw&&need&&vw.view==='oblique';let ref='';
+  if(bad)ref=`<div class="h ref">這個拍攝方向量不準，要從${VIEWS[need]}拍</div>`;
+  else if(k==='sep')ref=`<div class="h ref">僅供參考：手機單一鏡頭量不到真正的旋轉角度，只能看同一機位前後的變化</div>`;
+  else if(r){const x=v.src?refVal(k,r):{miss:''};
    if(x.miss)ref=`<div class="h ref">大學打者 ${r.lo}–${r.hi}°・${x.miss}</div>`;
-   else if(x.v!=null){const a=Math.abs(x.v),inn=a>=r.lo&&a<=r.hi;ref=`<div class="h ref ${inn?'in':'out'}">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°${inn?'':a<r.lo?'（偏小）':'（偏大）'}</div>`}
+   else if(x.v!=null){const a=Math.abs(x.v),inn=a>=r.lo&&a<=r.hi;
+    ref=loose?`<div class="h ref">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°（斜角拍攝，不比對）</div>`
+     :`<div class="h ref ${inn?'in':'out'}">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°${inn?'':a<r.lo?'（偏小）':'（偏大）'}</div>`}
    else ref=`<div class="h ref">大學打者 ${r.lo}–${r.hi}°・${r.lab}那格缺點</div>`}
-  return `<div class="card${w?' wide':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div>${ref}</div>`}).join('');
+  return `<div class="card${w?' wide':''}${bad?' dim':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div>${ref}</div>`}).join('');
  if(s!==lastCards){$('#cards').innerHTML=s;lastCards=s}
 }
 
