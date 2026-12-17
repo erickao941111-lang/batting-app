@@ -107,9 +107,10 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 <section class="sec" id="swSec" hidden><h2>揮棒 <button id="scan">找揮棒</button></h2><div class="chips" id="chips"></div>
 <p class="note">長影片先「找揮棒」，點一下跳到那一下，再按「AI 分析」只分析那一下前後約 4 秒。</p></section>
 
-<section class="sec"><h2>揮棒階段</h2>
+<section class="sec"><h2>揮棒階段<button id="auto" class="upst" title="用 AI 骨架自動找四個時間點">自動標記</button></h2>
 <div class="marks" id="marks"></div>
-<p class="note">停在那一格再點按鈕記錄時間，標好後時間軸上會出現色條，點色條可跳過去。在同一格再點一次就清除。</p></section>
+<p class="note">停在那一格再點按鈕記錄時間，標好後時間軸上會出現色條，點色條可跳過去。在同一格再點一次就清除。</p>
+<p class="note" id="autoNote">先跑「AI 分析」，再按「自動標記」會自動填四個時間點，用你手標的 4 支影片調過，平均差 0 到 2 格（30 fps）。自動填的只是建議，點色條跳過去逐格檢查，不對就在正確那格重按。</p></section>
 
 <style>
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:12px;padding:4px;margin-top:16px}
@@ -654,6 +655,55 @@ function chips(){const L=p.d.swing3||[];
 $('#chips').onclick=e=>{const b=e.target.closest('[data-j]');if(b)go(+b.dataset.j)};
 
 /* 階段 */
+/* 自動標記：規則用使用者手標的 4 支影片調過（2026-12-18），平均差起腳 0.75、落地 1.25、啟動 0.75、擊球 0 格 */
+function autoMarks(F,ar,hand,o){
+ o=Object.assign({kLift:0.8,vStop:0.15,sm:3,dMin:0.2,hDrop:0.05,swEps:0.03},o||{});
+ const IDX=[0,11,12,13,14,15,16,23,24,25,26,27,28],ix=k=>IDX.indexOf(k);
+ const SW={27:28,28:27,15:16,16:15};const S=k=>hand==='L'&&SW[k]?SW[k]:k;
+ const ok=(f,ks)=>ks.every(k=>f.p[ix(k)][2]!==-1);
+ const G=F.filter(f=>ok(f,[11,12,23,24,27,28,15,16]));if(G.length<10)return null;
+ const X=(f,k)=>f.p[ix(k)][0]*ar,Y=(f,k)=>f.p[ix(k)][1];
+ const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]};
+ const L=med(G.map(f=>Math.hypot((X(f,11)+X(f,12)-X(f,23)-X(f,24))/2,(Y(f,11)+Y(f,12)-Y(f,23)-Y(f,24))/2)));
+ const FA=S(27),BA=S(28),sgn=Math.sign(med(G.map(f=>X(f,FA)-X(f,BA))))||1; // 投手方向在畫面的 +x 或 -x
+ const t=G.map(f=>f.t),n=G.length;
+ const smooth=(a,w)=>a.map((_,i)=>{const s=a.slice(Math.max(0,i-(w>>1)),i+(w>>1)+1).slice().sort((x,y)=>x-y);return s[s.length>>1]}); // 中位數平滑，壓掉單格亂跳
+ const avg=(a,w)=>a.map((_,i)=>{const s=a.slice(Math.max(0,i-(w>>1)),i+(w>>1)+1);return s.reduce((x,y)=>x+y,0)/s.length});
+ // 手相對髖部、往投手方向的位置
+ const H=avg(smooth(G.map(f=>sgn*((X(f,15)+X(f,16))/2-(X(f,23)+X(f,24))/2)/L),o.sm),3);
+ // 前腳踝往投手方向的位移
+ const st=G.filter(f=>f.t<=G[0].t+0.3),x0=med(st.map(f=>X(f,FA)));
+ const D=smooth(G.map(f=>sgn*(X(f,FA)-x0)/L),o.sm);
+ // 1. 跨步：前腳第一次往投手方向移超過 0.2 個軀幹長的地方，前後 0.2 秒內找位移速度最高的那格，
+ //    再往後找速度掉到峰值 vStop 倍以下＝落地（揮棒後轉腳、收棒也會讓腳動，所以只看第一次跨步）
+ const vD=D.map((d,i)=>i?(d-D[i-1])/(t[i]-t[i-1]):0);
+ let i0=D.findIndex(d=>d>=o.dMin);if(i0<0)return null;
+ let ip=i0;for(let i=0;i<n;i++)if(Math.abs(t[i]-t[i0])<=0.2&&vD[i]>vD[ip])ip=i;
+ let il=ip;while(il<n-1&&vD[il+1]>o.vStop*vD[ip])il++;il=Math.min(n-1,il+1);
+ // 2. 起腳：往前找前腳位移剛超過落地位移 kLift 倍的那一格
+ let ii=il;while(ii>0&&D[ii-1]>=o.kLift*D[il])ii--;
+ // 3. 啟動揮棒：落地後 1.5 秒內，手相對髖部最往捕手方向拉的那一格
+ let is=-1;for(let i=il;i<n&&t[i]<=t[il]+1.5;i++)if(is<0||H[i]<H[is])is=i;
+ //    手常在最後面停一下才出發：取「還在最低點附近（差 swEps 以內）」的最後一格，也就是開始往前的那一格
+ if(is>=0){const lo=H[is];let j=is;while(j+1<n&&t[j+1]<=t[il]+1.5&&H[j+1]<=lo+o.swEps)j++;
+  // 但不能越過往前衝的那一段：找 is 之後第一個明顯往前（超過 lo+0.15）的地方當上限
+  let k=is;while(k+1<n&&H[k+1]<lo+0.15)k++;is=Math.min(j,k)}
+ // 4. 擊球：啟動之後，手往投手方向推到第一個最高點（之後開始收回）
+ let ih=-1;if(is>=0)for(let i=is+1;i<n&&t[i]<=t[is]+0.6;i++){if(ih<0||H[i]>H[ih])ih=i;else if(H[ih]-H[i]>o.hDrop)break}
+ const r={lift:t[ii],land:t[il]};if(is>=0)r.swing=t[is];if(ih>=0)r.hit=t[ih];return r;
+}
+$('#auto').onclick=()=>{if(!v.src)return;const F=frames(),n=$('#autoNote');
+ if(!F||F.length<10){n.textContent='還沒有骨架：先按「AI 分析」，跑完再按自動標記。';return}
+ // 長影片可能分析過好幾下：只看目前這格前後 3 秒
+ const now=v.currentTime,G=F.some(f=>Math.abs(f.t-now)<=3)&&F.some(f=>Math.abs(f.t-now)>3)?F.filter(f=>Math.abs(f.t-now)<=3):F;
+ const r=autoMarks(G,mainSrc().ar,p.d.hand);
+ if(!r){n.textContent='找不到跨步（前腳沒有往投手方向移），沒有改動標記。可能拍攝方向不是正面或背面，請手動標。';return}
+ const had=PH.filter(([k])=>p.d.marks[k]!=null).length;
+ if(had&&!confirm('會覆蓋目前已標的 '+had+' 個時間點，要繼續嗎？'))return;
+ p.d.marks={...p.d.marks,...r};save();refresh();
+ const miss=PH.filter(([k])=>r[k]==null).map(([,nm])=>nm);
+ n.textContent='已自動標記'+(miss.length?'，'+miss.join('、')+'找不到請手標':'')+'。點時間軸色條跳過去逐格檢查，不對就在正確那格重按。';
+ if(r.lift!=null)go(r.lift)};
 $('#marks').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||!v.src)return;const m=b.dataset.m;
  if(p.d.marks[m]!=null&&Math.abs(p.d.marks[m]-v.currentTime)<1e-3)delete p.d.marks[m];else p.d.marks[m]=v.currentTime;save();refresh()};
 function paintMarks(){document.querySelectorAll('[data-m]').forEach(b=>{const t=p.d.marks[b.dataset.m];b.classList.toggle('set',t!=null);b.querySelector('small').textContent=t!=null?t.toFixed(2)+'s':'—'})}
