@@ -76,7 +76,7 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 
 <style>
 .prog{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px;display:none}.prog i{display:block;height:100%;width:0;background:var(--acc)}
-.dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
+.dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
 .dock button{border:0;background:transparent;display:grid;place-items:center;gap:0;padding:4px 0;min-height:52px;font-size:12px;line-height:1.1}
 .dock button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
 .dock button.on{background:var(--p2);color:var(--acc)}
@@ -94,6 +94,7 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 <div class="dock" id="dock">
 <button data-t="skel" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M12 6v8M6 9l6 2 6-2M8 22l4-8 4 8"/></svg>骨架</button>
 <button data-t="trail" class="on"><svg viewBox="0 0 24 24"><path d="M4 18c4-1 6-10 16-12" stroke-dasharray="3 3"/><circle cx="20" cy="6" r="2"/></svg>手軌跡</button>
+<button data-t="com" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M12 13v7" stroke-dasharray="2 2"/><path d="M6 21h12"/></svg>重心</button>
 <button data-t="line"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/></svg>直線</button>
 <button data-t="angle"><svg viewBox="0 0 24 24"><path d="M20 6L5 19h16"/><path d="M10 19a6 6 0 0 0-1.5-4"/></svg>角度</button>
 <button data-t="man"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M12 6v7M7 8l5 2 5-2M9 21l3-8 3 8"/><circle cx="7" cy="8" r="1.5"/><circle cx="17" cy="8" r="1.5"/></svg>姿勢</button>
@@ -133,7 +134,7 @@ details{margin-top:18px;color:var(--mute);font-size:14px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
 </style>
 <div class="tabs" id="tabs"><button data-p="data" class="on">數據</button><button data-p="time">時間</button><button data-p="notes">筆記</button><button data-p="opt">設定</button></div>
-<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。</p>
+<div class="pane" id="p-data"><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。髖肩旋轉差要從打者正後方拍才準。重心（紫點）是用各部位的標準體重比例從骨架推算的估計值，空心表示有部位是推算或缺點；「重心位置」要從打者正面拍、雙腳在畫面上左右分得開才算得出來，0% 是在後腳正上方，100% 是在前腳正上方。</p>
 <p class="note">卡片最下面的「大學打者」是中間一半的人落在的範圍（綠色＝在範圍內，橘色＝超出）。資料來自 Driveline OpenBiomechanics 公開打擊資料（CC BY-NC-SA 4.0）：677 次揮棒、98 位打者，多數是大學程度，用 3D 動作捕捉量測。手機影片是平面的，角度會跟著拍攝方向變，只能當大概參考，不是標準答案。要比得準：前膝從捕手後方或投手方向拍（看得到打者側面輪廓）；身體傾斜從打者正面或正背面拍；髖肩旋轉差從打者正後方拍。方向不對時，膝蓋會看起來比較直、傾斜會看起來比較小。</p></div>
 <div class="pane" id="p-time" hidden><div class="rows" id="phase"></div><p class="note">慢動作影片請到「設定」選實際拍攝格率，時間才會換成真實秒數。</p></div>
 <div class="pane" id="p-notes" hidden><textarea id="notes" placeholder="例如：跨步太早、頭往前衝"></textarea></div>
@@ -158,7 +159,7 @@ const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const DEF=()=>({notes:'',fps:30,shot:30,marks:{},draws:[],pose:null,man:{},track:null});
 const p={key:null,v:$('#v'),c:$('#cv'),d:DEF(),pend:[],prog:$('#prog')};
-let tool='',showSkel=true,showTrail=true,rateI=1;const RATES=[0.1,0.25,0.5,1];
+let tool='',showSkel=true,showTrail=true,showCom=true,rateI=1;const RATES=[0.1,0.25,0.5,1];
 function save(){if(p.key)store.set(p.key,p.d)}
 const real=()=>p.d.fps/p.d.shot;
 function stopAll(){p.v.pause()}
@@ -293,6 +294,17 @@ function ang(a,b,c){const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]];
  const d=(u[0]*w[0]+u[1]*w[1])/(Math.hypot(...u)*Math.hypot(...w));return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI}
 const dir=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
 function wrap(d){d=((d+180)%360+360)%360-180;return d}
+/* 重心：Dempster 體節質量比例（頭 8.1%、軀幹 49.7%、上臂 2.8%、前臂含手 2.2%、大腿 10%、小腿含腳 6.1%），
+   每段的重心在近端往遠端的固定比例處，加權平均就是全身重心在畫面上的投影。缺的部位超過 25% 就不算。 */
+const SEG=[[0,0,.081,0],[11,13,.028,.436],[12,14,.028,.436],[13,15,.022,.682],[14,16,.022,.682],[23,25,.1,.433],[24,26,.1,.433],[25,27,.061,.606],[26,28,.061,.606]];
+function comOf(m){
+ if(!m||![11,12,23,24].every(k=>!m.unk[k]))return null;
+ const sh=mid(m[11],m[12]),hp=mid(m[23],m[24]);
+ let sx=(sh[0]+hp[0])/2*.497,sy=(sh[1]+hp[1])/2*.497,sw=.497,est=[11,12,23,24].some(k=>m.est[k]);
+ for(const [a,b,w,f] of SEG){if(m.unk[a]||m.unk[b])continue;
+  sx+=(m[a][0]+(m[b][0]-m[a][0])*f)*w;sy+=(m[a][1]+(m[b][1]-m[a][1])*f)*w;sw+=w;est=est||m.est[a]||m.est[b]}
+ return sw<0.75?null:{x:sx/sw,y:sy/sw,est:est||sw<0.999};
+}
 function metrics(t){
  const m=lmAt(t);if(!m)return null;const ar=(p.v.videoWidth/p.v.videoHeight)||(p.d.pose&&p.d.pose.ar)||1,g=k=>pt(m,k,ar);
  const sh=mid(g(11),g(12)),hp=mid(g(23),g(24)),torso=Math.hypot(sh[0]-hp[0],sh[1]-hp[1]);
@@ -303,7 +315,9 @@ function metrics(t){
  if(r){const n0=pt(r,0,ar),n=g(0);head=`${((n[0]-n0[0])/torso*100).toFixed(0)}% / ${((n0[1]-n[1])/torso*100).toFixed(0)}%`}
  const ok=(...ks)=>ks.every(k=>!m.unk[k]),body=ok(11,12,23,24);
  if(!body||!ok(0)||(r&&!(['0','11','12','23','24'].every(k=>!r.unk[k]))))head='';
- return {fe:ok(11,13,15)?ang(g(11),g(13),g(15)):null,be:ok(12,14,16)?ang(g(12),g(14),g(16)):null,fk:ok(23,25,27)?ang(g(23),g(25),g(27)):null,bk:ok(24,26,28)?ang(g(24),g(26),g(28)):null,lean:body?lean:null,sep:body?sep:null,head};
+ const c=comOf(m);let com=null;
+ if(c&&ok(27,28)){const span=(m[27][0]-m[28][0])*ar;if(Math.abs(span)>=0.35*torso)com=(c.x-m[28][0])*ar/span*100}
+ return {com,fe:ok(11,13,15)?ang(g(11),g(13),g(15)):null,be:ok(12,14,16)?ang(g(12),g(14),g(16)):null,fk:ok(23,25,27)?ang(g(23),g(25),g(27)):null,bk:ok(24,26,28)?ang(g(24),g(26),g(28)):null,lean:body?lean:null,sep:body?sep:null,head};
 }
 
 /* ---------- 介面 ---------- */
@@ -540,6 +554,7 @@ const TOOLS=['line','angle','man','track'];
 $('#dock').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
  if(t==='skel'){showSkel=!showSkel;b.classList.toggle('on',showSkel)}
  if(t==='trail'){showTrail=!showTrail;b.classList.toggle('on',showTrail)}
+ if(t==='com'){showCom=!showCom;b.classList.toggle('on',showCom)}
  if(TOOLS.includes(t)){if(t==='track'&&tracking){p.cancel=true;return}
   tool=tool===t?'':t;p.pend=[];TOOLS.forEach(k=>document.querySelector(`[data-t=${k}]`).classList.toggle('on',k===tool));
   $('#toolHint').textContent=HINT[tool]||'';$('#hint').textContent=tool?'編輯中・兩指可縮放・再點一次工具結束':'點一下播放・左右拖動逐格・兩指縮放'}
@@ -583,7 +598,7 @@ $('#shot').onchange=e=>{p.d.shot=+e.target.value;save();phases()};
 
 /* 數據卡 */
 const CARDS=[['fe','前手肘',v=>v.toFixed(0)+'°'],['be','後手肘',v=>v.toFixed(0)+'°'],['fk','前膝',v=>v.toFixed(0)+'°'],['bk','後膝',v=>v.toFixed(0)+'°'],
- ['lean','身體傾斜',v=>Math.abs(v).toFixed(0)+'°'],['sep','髖肩旋轉差',v=>v.toFixed(0)+'°'],['head','頭部位移（左右／上下，佔軀幹長）',v=>v||'—',1]];
+ ['lean','身體傾斜',v=>Math.abs(v).toFixed(0)+'°'],['sep','髖肩旋轉差',v=>v.toFixed(0)+'°'],['head','頭部位移（左右／上下，佔軀幹長）',v=>v||'—',1],['com','重心位置（後腳 0% → 前腳 100%）',v=>v.toFixed(0)+'%',1]];
 /* 參考值：Driveline OpenBiomechanics 打擊資料（CC BY-NC-SA 4.0），677 次揮棒、98 位打者，多數為大學程度，3D 動作捕捉。
    lo/hi 是中間一半（第 25～75 百分位）。前膝原資料是彎曲角（伸直＝0°），這裡換成 App 用的夾角（伸直＝180°）。 */
 const REF={
@@ -650,6 +665,19 @@ function draw(){
    for(const [a,b] of BONES){if(m.unk[a]||m.unk[b])continue;x.setLineDash(m.est[a]||m.est[b]?[5,5]:[]);x.beginPath();x.moveTo(X(m[a][0]),Y(m[a][1]));x.lineTo(X(m[b][0]),Y(m[b][1]));x.stroke()}
    x.setLineDash([]);x.lineWidth=2;
    for(const k of IDX){if(m.unk[k])continue;x.beginPath();x.arc(X(m[k][0]),Y(m[k][1]),k?3.5:5,0,7);if(m.est[k]){x.strokeStyle='#fff';x.stroke()}else{x.fillStyle='#fff';x.fill()}}}}
+ if(showCom&&tool!=='man'){ // 重心：紫色點＋往下的鉛垂線＋從起腳（或前 1.2 秒）到現在的軌跡
+  const t0=p.d.marks.lift!=null&&p.d.marks.lift<=now?p.d.marks.lift:now-1.2,ts=new Set();
+  (FR||[]).forEach(f=>{if(f.t>=t0&&f.t<=now+1e-3)ts.add(f.t)});Object.keys(p.d.man||{}).map(Number).forEach(t=>{if(t>=t0&&t<=now+1e-3)ts.add(t)});
+  const tr=[...ts].sort((a,b)=>a-b).map(t=>[t,comOf(lmAt(t))]);
+  x.lineWidth=3;x.lineCap='round';
+  for(let i=1;i<tr.length;i++){const [ta,a]=tr[i-1],[tb,b]=tr[i];if(!a||!b||tb-ta>0.2)continue;
+   x.strokeStyle=`rgba(192,139,255,${0.25+0.75*i/tr.length})`;x.beginPath();x.moveTo(X(a.x),Y(a.y));x.lineTo(X(b.x),Y(b.y));x.stroke()}
+  const m=lmAt(now),c=comOf(m);
+  if(c){const gy=[27,28].filter(k=>!m.unk[k]).map(k=>m[k][1]);const fy=gy.length?Math.max(...gy):null;
+   if(fy!=null&&fy>c.y){x.strokeStyle='rgba(192,139,255,.85)';x.lineWidth=2;x.setLineDash([4,4]);x.beginPath();x.moveTo(X(c.x),Y(c.y));x.lineTo(X(c.x),Y(fy));x.stroke();x.setLineDash([]);
+    x.beginPath();x.moveTo(X(c.x)-9,Y(fy));x.lineTo(X(c.x)+9,Y(fy));x.lineWidth=3;x.stroke()}
+   x.beginPath();x.arc(X(c.x),Y(c.y),7,0,7);x.lineWidth=2.5;x.strokeStyle='#fff';
+   if(c.est){x.fillStyle='rgba(0,0,0,.45)';x.fill();x.strokeStyle='#c08bff';x.stroke()}else{x.fillStyle='#c08bff';x.fill();x.stroke()}}}
  x.font='600 14px Barlow,system-ui,sans-serif';x.lineWidth=2.5;
  const all=p.d.draws.concat(p.pend.length?[{k:tool,pts:p.pend,tmp:1}]:[]);
  for(const d of all){
