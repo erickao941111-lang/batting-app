@@ -48,7 +48,7 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 .hint{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);border-radius:8px;padding:2px 8px;font-size:12px;color:#ddd;pointer-events:none}
 </style>
 <div class="wrap">
-<header><h1>打擊分析</h1><span id="fname">右打・尚未選擇影片</span><button id="up" class="upst" hidden></button><button id="upd" class="upst err" hidden>有新版本・點我更新</button><label class="btn">選影片<input id="file" type="file" accept="video/*" hidden></label></header>
+<header><h1>打擊分析</h1><button id="hand" class="upst" title="切換左打／右打">右打</button><span id="fname">尚未選擇影片</span><button id="up" class="upst" hidden></button><button id="upd" class="upst err" hidden>有新版本・點我更新</button><label class="btn">選影片<input id="file" type="file" accept="video/*" hidden></label></header>
 <div class="stage" id="stage"><video id="v" playsinline muted preload="auto"></video><canvas id="cv"></canvas>
 <div class="hud"><span id="tNow">0.000 s</span><span id="tHit" hidden></span><span id="tPh" class="ph" hidden></span></div>
 <div class="hint" id="hint" hidden>點一下播放・左右拖動逐格・兩指縮放</div>
@@ -145,7 +145,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:
 <div class="opt" style="margin-top:12px"><button id="exp">匯出分析資料</button><label class="btn" style="justify-content:center;background:var(--panel);border-color:var(--line);color:var(--ink)">匯入<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
 <p class="note" id="expNote">把所有影片的標記、畫線、骨架、追蹤和筆記存成一個檔（不含影片本身），可以存到「檔案」或 iCloud Drive，換手機或換版本時再匯入。</p>
 <p class="note" id="ver"></p></div>
-<details><summary>怎麼用</summary><p>點影片＝播放／暫停；在影片上左右拖動，或撥動下方撥輪，可以一格一格移動。選「直線」點兩下、選「角度」依序點三下（中間是頂點）；畫好的線拖動端點就能修改位置。不想用 AI 的話：用「姿勢」在擊球等關鍵格手動擺骨架（綠色），用「追蹤」點一下握棒的手畫出軌跡（藍色）。筆記、標記、畫線和骨架結果都存在這支手機的瀏覽器裡，下次選同一支影片會自動載回。<span id="helpBk">選了影片會自動把影片和筆記、標記備份到你的 Claude 空間，只有你看得到，之後可以同步到電腦；右上角會顯示「已備份」。</span></p></details>
+<details><summary>怎麼用</summary><p>左打者先點右上角的「右打」切成「左打」，前後手肘、前後膝和重心位置才會用對的那一側計算；每支影片會各自記住，新影片沿用上次的選擇。點影片＝播放／暫停；在影片上左右拖動，或撥動下方撥輪，可以一格一格移動。選「直線」點兩下、選「角度」依序點三下（中間是頂點）；畫好的線拖動端點就能修改位置。不想用 AI 的話：用「姿勢」在擊球等關鍵格手動擺骨架（綠色），用「追蹤」點一下握棒的手畫出軌跡（藍色）。筆記、標記、畫線和骨架結果都存在這支手機的瀏覽器裡，下次選同一支影片會自動載回。<span id="helpBk">選了影片會自動把影片和筆記、標記備份到你的 Claude 空間，只有你看得到，之後可以同步到電腦；右上角會顯示「已備份」。</span></p></details>
 </div>
 
 <script src="pose.js"></script>
@@ -157,7 +157,10 @@ const PH=[['lift','起腳','var(--c1)'],['land','跨步落地','var(--c2)'],['sw
 const IDX=[0,11,12,13,14,15,16,23,24,25,26,27,28];
 const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DEF=()=>({notes:'',fps:30,shot:30,marks:{},draws:[],pose:null,man:{},track:null});
+const DEF=()=>({notes:'',fps:30,shot:30,marks:{},draws:[],pose:null,man:{},track:null,hand:store.get('bat-hand')==='L'?'L':'R'});
+/* 左右打：MediaPipe 的 11/13/15/23/25/27 是打者身體的左側。右打的前側是左側；左打就把左右對調 */
+const SWAP={11:12,12:11,13:14,14:13,15:16,16:15,23:24,24:23,25:26,26:25,27:28,28:27};
+const side=k=>p.d.hand==='L'&&SWAP[k]?SWAP[k]:k;
 const p={key:null,v:$('#v'),c:$('#cv'),d:DEF(),pend:[],prog:$('#prog')};
 let tool='',showSkel=true,showTrail=true,showCom=true,rateI=1;const RATES=[0.1,0.25,0.5,1];
 function save(){if(p.key)store.set(p.key,p.d)}
@@ -316,8 +319,10 @@ function metrics(t){
  const ok=(...ks)=>ks.every(k=>!m.unk[k]),body=ok(11,12,23,24);
  if(!body||!ok(0)||(r&&!(['0','11','12','23','24'].every(k=>!r.unk[k]))))head='';
  const c=comOf(m);let com=null;
- if(c&&ok(27,28)){const span=(m[27][0]-m[28][0])*ar;if(Math.abs(span)>=0.35*torso)com=(c.x-m[28][0])*ar/span*100}
- return {com,fe:ok(11,13,15)?ang(g(11),g(13),g(15)):null,be:ok(12,14,16)?ang(g(12),g(14),g(16)):null,fk:ok(23,25,27)?ang(g(23),g(25),g(27)):null,bk:ok(24,26,28)?ang(g(24),g(26),g(28)):null,lean:body?lean:null,sep:body?sep:null,head};
+ const F=side,FA=F(27),BA=F(28); // 前腳、後腳踝
+ if(c&&ok(FA,BA)){const span=(m[FA][0]-m[BA][0])*ar;if(Math.abs(span)>=0.35*torso)com=(c.x-m[BA][0])*ar/span*100}
+ const tri=(a,b,c)=>ok(F(a),F(b),F(c))?ang(g(F(a)),g(F(b)),g(F(c))):null;
+ return {com,fe:tri(11,13,15),be:tri(12,14,16),fk:tri(23,25,27),bk:tri(24,26,28),lean:body?lean:null,sep:body?sep:null,head};
 }
 
 /* ---------- 介面 ---------- */
@@ -328,11 +333,15 @@ $('#marks').innerHTML=PH.map(([k,n,c])=>`<button data-m="${k}" style="--c:${c}">
 $('#file').onchange=e=>{
  const f=e.target.files[0];if(!f)return;
  p.key='bat:'+f.name+':'+f.size;p.d=Object.assign(DEF(),store.get(p.key)||{});p.hist=[];p.trackUndo=undefined;
- $('#fname').textContent=f.name;$('#empty').hidden=true;$('#hint').hidden=false;
+ $('#fname').textContent=f.name;paintHand();$('#empty').hidden=true;$('#hint').hidden=false;
  if(p.url)URL.revokeObjectURL(p.url);p.url=URL.createObjectURL(f);v.src=p.url;resetV();
  $('#notes').value=p.d.notes;$('#fps').value=p.d.fps;$('#shot').value=p.d.shot;$('#pose').textContent='AI 分析';
  refresh();backup(f,p.key);
 };
+
+function paintHand(){$('#hand').textContent=p.d.hand==='L'?'左打':'右打'}
+$('#hand').onclick=()=>{p.d.hand=p.d.hand==='L'?'R':'L';store.set('bat-hand',p.d.hand);save();paintHand();lastCards=''};
+paintHand();
 
 /* 自動備份：選了影片就上傳到這個 App 的雲端空間（只有擁有者看得到），電腦端再同步到資料夾。
    單檔上限 32 MiB，所以切成 30 MiB 一段；最後傳一個 JSON 清單記錄檔名與各段順序。 */
@@ -608,7 +617,7 @@ const REF={
 };
 let refMemo={key:'',src:null,man:null,val:{}};
 function refVal(k,r){
- const key=p.key+JSON.stringify(p.d.marks)+JSON.stringify(p.d.man||{});
+ const key=p.key+p.d.hand+JSON.stringify(p.d.marks)+JSON.stringify(p.d.man||{});
  if(refMemo.key!==key||refMemo.src!==p.d.pose){refMemo={key,src:p.d.pose,val:{}}}
  if(!(k in refMemo.val))refMemo.val[k]=refCalc(k,r);
  return refMemo.val[k];
