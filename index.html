@@ -48,7 +48,7 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 .hint{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);border-radius:8px;padding:2px 8px;font-size:12px;color:#ddd;pointer-events:none}
 </style>
 <div class="wrap">
-<header><h1>打擊分析</h1><button id="hand" class="upst" title="切換左打／右打">右打</button><span id="fname">尚未選擇影片</span><button id="up" class="upst" hidden></button><button id="upd" class="upst err" hidden>有新版本・點我更新</button><label class="btn">選影片<input id="file" type="file" accept="video/*" hidden></label></header>
+<header><h1>打擊分析</h1><button id="hand" class="upst" title="切換左打／右打">右打</button><span id="fname">尚未選擇影片</span><button id="up" class="upst" hidden></button><button id="upd" class="upst err" hidden>有新版本・點我更新</button><button id="bk" class="upst err" hidden>該備份了</button><label class="btn">選影片<input id="file" type="file" accept="video/*" hidden></label></header>
 <div class="stage" id="stage"><video id="v" playsinline muted preload="auto"></video><canvas id="cv"></canvas>
 <div class="hud"><span id="tNow">0.000 s</span><span id="tHit" hidden></span><span id="tPh" class="ph" hidden></span></div>
 <div class="hint" id="hint" hidden>點一下播放・左右拖動逐格・兩指縮放</div>
@@ -125,6 +125,9 @@ label.btn{display:inline-flex;align-items:center;background:var(--acc);border-co
 .card.wide{grid-column:1/-1}
 .card .ref{margin-top:2px;line-height:1.3}.card .ref.in{color:var(--c3)}.card .ref.out{color:var(--acc)}
 .card.dim .v,.card.dim .h b{color:var(--mute);opacity:.55}
+.card .cmpv{color:#4fe3d4}
+.cmpl{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute);margin-bottom:6px}.cmpl select{flex:1;min-height:40px}
+.cmpi{color:#4fe3d4;margin:0 0 8px}
 .view{display:block;width:100%;text-align:left;margin-bottom:8px;padding:8px 10px;font-size:13px;line-height:1.4;border-radius:12px;background:var(--panel);color:var(--mute);min-height:44px}
 .view.in{border-color:var(--c3)}.view.out{border-color:var(--acc);color:var(--ink)}
 .rows .r{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -137,7 +140,7 @@ details{margin-top:18px;color:var(--mute);font-size:14px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
 </style>
 <div class="tabs" id="tabs"><button data-p="data" class="on">數據</button><button data-p="time">時間</button><button data-p="notes">筆記</button><button data-p="opt">設定</button></div>
-<div class="pane" id="p-data"><button id="view" class="view" hidden></button><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。卡片上面那條會自動判斷拍攝方向（看起腳那格兩肩、兩髖在畫面上有多寬），方向量不準的卡片會變灰並註明，不比對範圍；判斷錯了可以點它手動改。重心（紫點）是用各部位的標準體重比例從骨架推算的估計值，空心表示有部位是推算或缺點；「重心位置」要從打者正面拍、雙腳在畫面上左右分得開才算得出來，0% 是在後腳正上方，100% 是在前腳正上方。</p>
+<div class="pane" id="p-data"><label class="cmpl">對照<select id="cmp" disabled><option value="">不對照</option></select></label><p class="note cmpi" id="cmpInfo" hidden></p><button id="view" class="view" hidden></button><div class="cards" id="cards"></div><p class="note">先按「AI 分析」，或用「姿勢」工具手動擺骨架。大數字是目前這一格；有標「擊球」時，下面那行是擊球那一格的值。骨架上空心點和虛線是被擋住、由前後格推算的位置；前後都找不到可靠的格就不畫，相關數據顯示「—」。卡片上面那條會自動判斷拍攝方向（看起腳那格兩肩、兩髖在畫面上有多寬），方向量不準的卡片會變灰並註明，不比對範圍；判斷錯了可以點它手動改。重心（紫點）是用各部位的標準體重比例從骨架推算的估計值，空心表示有部位是推算或缺點；「重心位置」要從打者正面拍、雙腳在畫面上左右分得開才算得出來，0% 是在後腳正上方，100% 是在前腳正上方。</p>
 <p class="note">卡片最下面的「大學打者」是中間一半的人落在的範圍（綠色＝在範圍內，橘色＝超出）。資料來自 Driveline OpenBiomechanics 公開打擊資料（CC BY-NC-SA 4.0）：677 次揮棒、98 位打者，多數是大學程度，用 3D 動作捕捉量測。手機影片是平面的，角度會跟著拍攝方向變，只能當大概參考，不是標準答案；最可靠的用法是固定同一個機位，跟自己之前的影片比。要比得準：鏡頭擺在打者正面或背面、跟投球方向垂直、高度約在腰部，整個人入鏡。前腳是朝投手方向跨出去的，膝蓋彎曲要從這個方向才看得到；從捕手後方或投手方向拍，膝蓋會看起來比較直、傾斜會看起來比較小。髖肩旋轉差是繞著身體轉，單一鏡頭從哪個方向都量不到真正的角度，所以不比對。</p></div>
 <div class="pane" id="p-time" hidden><div class="rows" id="phase"></div><p class="note">慢動作影片請到「設定」選實際拍攝格率，時間才會換成真實秒數。</p></div>
 <div class="pane" id="p-notes" hidden><textarea id="notes" placeholder="例如：跨步太早、頭往前衝"></textarea></div>
@@ -147,8 +150,9 @@ summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:
 <p class="note">iPhone 慢動作影片在相簿裡通常是 30 格／秒的檔案，但實際是用 120 或 240 拍的。</p>
 <div class="opt" style="margin-top:12px"><button id="exp">匯出分析資料</button><label class="btn" style="justify-content:center;background:var(--panel);border-color:var(--line);color:var(--ink)">匯入<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
 <p class="note" id="expNote">把所有影片的標記、畫線、骨架、追蹤和筆記存成一個檔（不含影片本身），可以存到「檔案」或 iCloud Drive，換手機或換版本時再匯入。</p>
+<p class="note" id="lastBk"></p><p class="note" id="keep"></p>
 <p class="note" id="ver"></p></div>
-<details><summary>怎麼用</summary><p>左打者先點右上角的「右打」切成「左打」，前後手肘、前後膝和重心位置才會用對的那一側計算；每支影片會各自記住，新影片沿用上次的選擇。點影片＝播放／暫停；在影片上左右拖動，或撥動下方撥輪，可以一格一格移動。選「直線」點兩下、選「角度」依序點三下（中間是頂點）；畫好的線拖動端點就能修改位置。不想用 AI 的話：用「姿勢」在擊球等關鍵格手動擺骨架（綠色），用「追蹤」點一下握棒的手畫出軌跡（藍色）。筆記、標記、畫線和骨架結果都存在這支手機的瀏覽器裡，下次選同一支影片會自動載回。<span id="helpBk">選了影片會自動把影片和筆記、標記備份到你的 Claude 空間，只有你看得到，之後可以同步到電腦；右上角會顯示「已備份」。</span></p></details>
+<details><summary>怎麼用</summary><p>左打者先點右上角的「右打」切成「左打」，前後手肘、前後膝和重心位置才會用對的那一側計算；每支影片會各自記住，新影片沿用上次的選擇。想跟之前的自己比，在「數據」最上面的「對照」選一支分析過的影片：它的骨架會用青綠色疊在畫面上，數據卡多一行「對照」和差距；兩支都標好「跨步落地」對得最準，固定同一個機位拍才比得出意義。點影片＝播放／暫停；在影片上左右拖動，或撥動下方撥輪，可以一格一格移動。選「直線」點兩下、選「角度」依序點三下（中間是頂點）；畫好的線拖動端點就能修改位置。不想用 AI 的話：用「姿勢」在擊球等關鍵格手動擺骨架（綠色），用「追蹤」點一下握棒的手畫出軌跡（藍色）。筆記、標記、畫線和骨架結果都存在這支手機的瀏覽器裡，下次選同一支影片會自動載回。<span id="helpBk">選了影片會自動把影片和筆記、標記備份到你的 Claude 空間，只有你看得到，之後可以同步到電腦；右上角會顯示「已備份」。</span></p></details>
 </div>
 
 <script src="pose.js"></script>
@@ -162,11 +166,9 @@ const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const DEF=()=>({notes:'',fps:30,shot:30,marks:{},draws:[],pose:null,man:{},track:null,hand:store.get('bat-hand')==='L'?'L':'R'});
 /* 左右打：MediaPipe 的 11/13/15/23/25/27 是打者身體的左側。右打的前側是左側；左打就把左右對調 */
-const SWAP={11:12,12:11,13:14,14:13,15:16,16:15,23:24,24:23,25:26,26:25,27:28,28:27};
-const side=k=>p.d.hand==='L'&&SWAP[k]?SWAP[k]:k;
-const p={key:null,v:$('#v'),c:$('#cv'),d:DEF(),pend:[],prog:$('#prog')};
+const SWAP={11:12,12:11,13:14,14:13,15:16,16:15,23:24,24:23,25:26,26:25,27:28,28:27};const p={key:null,v:$('#v'),c:$('#cv'),d:DEF(),pend:[],prog:$('#prog')};
 let tool='',showSkel=true,showTrail=true,showCom=true,rateI=1;const RATES=[0.1,0.25,0.5,1];
-function save(){if(p.key)store.set(p.key,p.d)}
+function save(){if(p.key){store.set(p.key,p.d);bkMark()}}
 const real=()=>p.d.fps/p.d.shot;
 function stopAll(){p.v.pause()}
 /* AI 骨架 */
@@ -311,21 +313,65 @@ function comOf(m){
   sx+=(m[a][0]+(m[b][0]-m[a][0])*f)*w;sy+=(m[a][1]+(m[b][1]-m[a][1])*f)*w;sw+=w;est=est||m.est[a]||m.est[b]}
  return sw<0.75?null:{x:sx/sw,y:sy/sw,est:est||sw<0.999};
 }
-function metrics(t){
- const m=lmAt(t);if(!m)return null;const ar=(p.v.videoWidth/p.v.videoHeight)||(p.d.pose&&p.d.pose.ar)||1,g=k=>pt(m,k,ar);
+/* 資料來源：目前這支影片，或拿來對照的另一支（只用存起來的骨架，不用影片檔） */
+const mainSrc=()=>({d:p.d,ar:(p.v.videoWidth/p.v.videoHeight)||(p.d.pose&&p.d.pose.ar)||1,at:lmAt,frames:frames()});
+function metrics(t,S){
+ S=S||mainSrc();const m=S.at(t);if(!m)return null;const ar=S.ar,g=k=>pt(m,k,ar);
  const sh=mid(g(11),g(12)),hp=mid(g(23),g(24)),torso=Math.hypot(sh[0]-hp[0],sh[1]-hp[1]);
  const lean=Math.atan2(sh[0]-hp[0],hp[1]-sh[1])*180/Math.PI;
  let sep=Math.abs(wrap(dir(g(11),g(12))-dir(g(23),g(24))));if(sep>90)sep=180-sep; // 左右點偵測對調時線的方向會反過來
  let head='';
- const FR0=frames(),refT=p.d.marks.lift??Math.min(...Object.keys(p.d.man||{}).map(Number),FR0&&FR0.length?FR0[0].t:Infinity);const r=isFinite(refT)?lmAt(refT):null;
+ const FR0=S.frames,refT=S.d.marks.lift??Math.min(...Object.keys(S.d.man||{}).map(Number),FR0&&FR0.length?FR0[0].t:Infinity);const r=isFinite(refT)?S.at(refT):null;
  if(r){const n0=pt(r,0,ar),n=g(0);head=`${((n[0]-n0[0])/torso*100).toFixed(0)}% / ${((n0[1]-n[1])/torso*100).toFixed(0)}%`}
  const ok=(...ks)=>ks.every(k=>!m.unk[k]),body=ok(11,12,23,24);
  if(!body||!ok(0)||(r&&!(['0','11','12','23','24'].every(k=>!r.unk[k]))))head='';
  const c=comOf(m);let com=null;
- const F=side,FA=F(27),BA=F(28); // 前腳、後腳踝
+ const F=k=>S.d.hand==='L'&&SWAP[k]?SWAP[k]:k,FA=F(27),BA=F(28); // 前腳、後腳踝（左打左右對調）
  if(c&&ok(FA,BA)){const span=(m[FA][0]-m[BA][0])*ar;if(Math.abs(span)>=0.35*torso)com=(c.x-m[BA][0])*ar/span*100}
  const tri=(a,b,c)=>ok(F(a),F(b),F(c))?ang(g(F(a)),g(F(b)),g(F(c))):null;
  return {com,fe:tri(11,13,15),be:tri(12,14,16),fk:tri(23,25,27),bk:tri(24,26,28),lean:body?lean:null,sep:body?sep:null,head};
+}
+/* 對照：選一支之前分析過的影片，用它存下來的骨架。時間用兩支都有的標記對齊（跨步落地優先），
+   位置和大小用對齊那一格的髖部中心和軀幹長對齊，畫成青綠色的半透明骨架。 */
+let cmpMemo={key:null,S:null};
+function cmpSrc(){
+ const k=p.d.cmp;if(!k||k===p.key)return null;if(cmpMemo.key===k)return cmpMemo.S;
+ const raw=store.get(k);let S=null;
+ if(raw){const d=Object.assign(DEF(),raw),F=d.pose?clean(d.pose):[],tl=0.6/(d.fps||30);
+  const at=t=>{let bk=null;for(const kk in d.man||{})if(Math.abs(+kk-t)<tl&&(bk==null||Math.abs(+kk-t)<Math.abs(+bk-t)))bk=kk;
+   if(bk){const P=d.man[bk],m={est:{},unk:{},man:true};IDX.forEach((K,i)=>{m[K]=[P[i][0],P[i][1],1];m.est[K]=false;m.unk[K]=false});return m}
+   if(!F.length)return null;let best=F[0];for(const f of F)if(Math.abs(f.t-t)<Math.abs(best.t-t))best=f;if(Math.abs(best.t-t)>0.1)return null;
+   const m={est:{},unk:{}};IDX.forEach((K,i)=>{m[K]=best.p[i];m.est[K]=best.e[i];m.unk[K]=best.p[i][2]===-1});return m};
+  S={d,ar:(d.pose&&d.pose.ar)||mainSrc().ar,at,frames:F,name:cmpName(k)}}
+ cmpMemo={key:k,S};return S;
+}
+const cmpName=k=>{const i=k.lastIndexOf(':');return k.slice(4,i)+'（'+(+k.slice(i+1)/1048576).toFixed(1)+' MB）'};
+const ALIGN=[['land','跨步落地'],['hit','擊球'],['swing','啟動揮棒'],['lift','起腳']];
+function cmpAlign(S){
+ const a=ALIGN.find(([k])=>p.d.marks[k]!=null&&S.d.marks[k]!=null);
+ const FA=frames(),tA=a?p.d.marks[a[0]]:(FA&&FA.length?FA[0].t:0),tB=a?S.d.marks[a[0]]:(S.frames.length?S.frames[0].t:0);
+ return {name:a&&a[1],tA,off:tB-tA};
+}
+function cmpTf(S,al){ // 回傳把對照骨架的點換到目前畫面的函式
+ const arA=mainSrc().ar,A=lmAt(al.tA),B=S.at(al.tA+al.off);
+ const ok=m=>m&&[11,12,23,24].every(k=>!m.unk[k]);if(!ok(A)||!ok(B))return null;
+ const ref=(m,ar)=>{const g=k=>[m[k][0]*ar,m[k][1]],sh=mid(g(11),g(12)),hp=mid(g(23),g(24));return {hp,L:Math.hypot(sh[0]-hp[0],sh[1]-hp[1])}};
+ const a=ref(A,arA),b=ref(B,S.ar);if(!a.L||!b.L)return null;const s=a.L/b.L;
+ return q=>[((q[0]*S.ar-b.hp[0])*s+a.hp[0])/arA,(q[1]-b.hp[1])*s+a.hp[1]];
+}
+function fillCmp(){
+ const sel=$('#cmp'),cur=p.d.cmp||'';const ks=Object.keys(bat()).filter(k=>{if(k===p.key)return false;const d=store.get(k);return d&&((d.pose&&d.pose.frames&&d.pose.frames.length)||Object.keys(d.man||{}).length)}).sort();
+ sel.innerHTML='<option value="">不對照</option>'+ks.map(k=>`<option value="${ESC(k)}">${ESC(cmpName(k))}</option>`).join('');
+ sel.value=ks.includes(cur)?cur:'';sel.disabled=!v.src;
+}
+function cmpInfo(){
+ const el=$('#cmpInfo'),S=v.src?cmpSrc():null;let t='';
+ if(p.d.cmp&&!S)t='找不到這支對照影片的資料。';
+ else if(S){const al=cmpAlign(S);
+  t=al.name?`青綠色骨架是「${S.name}」，以兩支都有標的「${al.name}」對齊。`:'兩支影片沒有共同的標記，先從分析的開頭對齊；兩支都標「跨步落地」會比較準。';
+  if((S.d.hand||'R')!==(p.d.hand||'R'))t+='兩支的左右打設定不同，對照只能當參考。';
+  if(!cmpTf(S,al))t+='對齊那一格缺骨架，畫不出對照骨架。'}
+ if(el.textContent!==t){el.textContent=t;el.hidden=!t}
 }
 
 /* ---------- 介面 ---------- */
@@ -336,7 +382,7 @@ $('#marks').innerHTML=PH.map(([k,n,c])=>`<button data-m="${k}" style="--c:${c}">
 $('#file').onchange=e=>{
  const f=e.target.files[0];if(!f)return;
  p.key='bat:'+f.name+':'+f.size;p.d=Object.assign(DEF(),store.get(p.key)||{});p.hist=[];p.trackUndo=undefined;
- $('#fname').textContent=f.name;paintHand();$('#empty').hidden=true;$('#hint').hidden=false;
+ $('#fname').textContent=f.name;paintHand();cmpMemo={key:null,S:null};fillCmp();$('#empty').hidden=true;$('#hint').hidden=false;
  if(p.url)URL.revokeObjectURL(p.url);p.url=URL.createObjectURL(f);v.src=p.url;resetV();
  $('#notes').value=p.d.notes;$('#fps').value=p.d.fps;$('#shot').value=p.d.shot;$('#pose').textContent='AI 分析';
  refresh();backup(f,p.key);
@@ -389,11 +435,28 @@ $('#exp').onclick=async()=>{
  const d=new Date(),ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
  const name=`打擊分析-${ds}.json`,txt=JSON.stringify({app:'打擊分析',kind:'export',v:1,at:d.toISOString(),items:all});
  const file=new File([txt],name,{type:'application/json'});
- try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});$('#expNote').textContent=`已匯出 ${n} 支影片的資料。`;return}}
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});$('#expNote').textContent=`已匯出 ${n} 支影片的資料。`;bkDone();return}}
  catch(e){if(e&&e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(a.href),5000);$('#expNote').textContent=`已匯出 ${n} 支影片的資料（${name}）。`;
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000);$('#expNote').textContent=`已匯出 ${n} 支影片的資料（${name}）。`;bkDone();
 };
+/* 備份提醒：iPhone 刪掉主畫面圖示或清除 Safari 資料時，分析資料會一起被清掉，App 自己又沒辦法偷偷存到手機外面。
+   所以記下「最後修改」和「最後匯出」的時間：有改過、而且離上次匯出（沒匯出過就從第一次修改算）超過 3 天，上方就出現「該備份了」，點一下直接匯出。 */
+const BKDAYS=3;
+function bkMark(){const m=store.get('bat-meta')||{},now=Date.now();let w=false;
+ if(!m.first){m.first=now;w=true}
+ if(!(m.changed>(m.exported||0))){m.changed=now;w=true} // 只記「匯出後第一次修改」的時間，打字時不用一直寫
+ if(w)store.set('bat-meta',m);bkPaint()}
+function bkDone(){const m=store.get('bat-meta')||{};m.exported=Date.now();store.set('bat-meta',m);bkPaint()}
+function bkPaint(){const m=store.get('bat-meta')||{},b=$('#bk');if(!b)return;
+ const base=m.exported||m.first||Date.now();b.hidden=!(m.changed>(m.exported||0)&&Date.now()-base>BKDAYS*864e5);
+ const d=m.exported&&new Date(m.exported);
+ $('#lastBk').textContent=d?`上次匯出：${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}。${b.hidden?'':'之後有新的修改，建議再匯出一次。'}`:'還沒匯出過。改過的分析超過 3 天沒匯出，上方會出現「該備份了」提醒。'}
+$('#bk').onclick=()=>$('#exp').click();
+bkPaint();
+// 請瀏覽器把這個網站的資料當成「要長期保存」，系統空間不足時比較不會被清掉
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persisted().then(x=>x||navigator.storage.persist()).then(ok=>{
+ $('#keep').textContent=ok?'這支手機已允許長期保存分析資料。不過刪掉主畫面圖示或清除 Safari 資料時還是會不見，所以仍要定期匯出。':'這支手機沒有保證長期保存分析資料，請定期匯出。'}).catch(()=>{})}
 $('#imp').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const j=JSON.parse(await f.text());const items=j&&j.items;
@@ -417,7 +480,7 @@ if('serviceWorker' in navigator&&!assetsP&&(location.protocol==='https:'||locati
 }
 v.onloadedmetadata=()=>{stage.style.aspectRatio=v.videoWidth+'/'+v.videoHeight;v.playbackRate=RATES[rateI];$('#swSec').hidden=!isLong();refresh()};
 
-function refresh(){paintMarks();phases();chips();ticks()}
+function refresh(){paintMarks();phases();chips();ticks();fillCmp()}
 const step=()=>1/p.d.fps;
 function go(t){v.pause();v.currentTime=Math.max(0,Math.min(v.duration||0,t))}
 function stepBy(n){if(v.src)go(v.currentTime+n*step())}
@@ -666,11 +729,13 @@ function paintView(){
  t+=' 點這裡可以手動改。';
  if(el.textContent!==t){el.textContent=t;el.className='view '+cls}
 }
+$('#cmp').onchange=e=>{if(e.target.value)p.d.cmp=e.target.value;else delete p.d.cmp;cmpMemo={key:null,S:null};save()};
 $('#view').onclick=()=>{const o=[undefined,'perp','along','oblique'];p.d.view=o[(o.indexOf(p.d.view)+1)%o.length];if(!p.d.view)delete p.d.view;save()};
 let lastCards='';
 function cards(){
  const m=v.src?metrics(v.currentTime):null,h=v.src&&p.d.marks.hit!=null?metrics(p.d.marks.hit):null,vw=v.src?viewNow():null;
- paintView();
+ paintView();cmpInfo();
+ const CS=v.src?cmpSrc():null,cm=CS?metrics(v.currentTime+cmpAlign(CS).off,CS):null;
  const s=CARDS.map(([k,n,f,w])=>{
   const r=REF[k],need=VALID[k],bad=vw&&need&&vw.view!==need&&vw.view!=='oblique',loose=vw&&need&&vw.view==='oblique';let ref='';
   if(bad)ref=`<div class="h ref">這個拍攝方向量不準，要從${VIEWS[need]}拍</div>`;
@@ -681,7 +746,12 @@ function cards(){
     ref=loose?`<div class="h ref">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°（斜角拍攝，不比對）</div>`
      :`<div class="h ref ${inn?'in':'out'}">${r.lab} ${a.toFixed(0)}°・大學打者 ${r.lo}–${r.hi}°${inn?'':a<r.lo?'（偏小）':'（偏大）'}</div>`}
    else ref=`<div class="h ref">大學打者 ${r.lo}–${r.hi}°・${r.lab}那格缺點</div>`}
-  return `<div class="card${w?' wide':''}${bad?' dim':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div>${ref}</div>`}).join('');
+  let cl='';
+  if(CS){const c=cm&&cm[k],a=m&&m[k];
+   if(c==null||c==='')cl=`<div class="h cmpv">對照 —</div>`;
+   else if(typeof c==='number'&&typeof a==='number'){const val=x=>k==='lean'?Math.abs(x):x,d=Math.round(val(a)-val(c))+0;cl=`<div class="h cmpv">對照 ${ESC(f(c))}（差 ${d>0?'+':''}${d}${k==='com'?'%':'°'}）</div>`}
+   else cl=`<div class="h cmpv">對照 ${ESC(f(c))}</div>`}
+  return `<div class="card${w?' wide':''}${bad?' dim':''}"><div class="k">${n}</div><div class="v">${m&&m[k]!=null?ESC(f(m[k])):'—'}</div><div class="h">擊球時 <b>${h&&h[k]!=null?ESC(f(h[k])):'—'}</b></div>${cl}${ref}</div>`}).join('');
  if(s!==lastCards){$('#cards').innerHTML=s;lastCards=s}
 }
 
@@ -715,6 +785,12 @@ function draw(){
    for(const [a,b] of BONES){if(m.unk[a]||m.unk[b])continue;x.setLineDash(m.est[a]||m.est[b]?[5,5]:[]);x.beginPath();x.moveTo(X(m[a][0]),Y(m[a][1]));x.lineTo(X(m[b][0]),Y(m[b][1]));x.stroke()}
    x.setLineDash([]);x.lineWidth=2;
    for(const k of IDX){if(m.unk[k])continue;x.beginPath();x.arc(X(m[k][0]),Y(m[k][1]),k?3.5:5,0,7);if(m.est[k]){x.strokeStyle='#fff';x.stroke()}else{x.fillStyle='#fff';x.fill()}}}}
+ const CS=cmpSrc();
+ if(CS&&showSkel&&tool!=='man'){ // 對照骨架（青綠色、半透明）
+  const al=cmpAlign(CS),tf=cmpTf(CS,al),gm=tf&&CS.at(now+al.off);
+  if(gm){const P=k=>tf(gm[k]);x.strokeStyle='rgba(79,227,212,.7)';x.lineWidth=3;x.lineCap='round';
+   for(const [a,b] of BONES){if(gm.unk[a]||gm.unk[b])continue;x.setLineDash(gm.est[a]||gm.est[b]?[5,5]:[]);x.beginPath();x.moveTo(X(P(a)[0]),Y(P(a)[1]));x.lineTo(X(P(b)[0]),Y(P(b)[1]));x.stroke()}
+   x.setLineDash([]);x.fillStyle='rgba(79,227,212,.85)';for(const k of IDX){if(gm.unk[k])continue;x.beginPath();x.arc(X(P(k)[0]),Y(P(k)[1]),k?3:4.5,0,7);x.fill()}}}
  if(showCom&&tool!=='man'){ // 重心：紫色點＋往下的鉛垂線＋從起腳（或前 1.2 秒）到現在的軌跡
   const t0=p.d.marks.lift!=null&&p.d.marks.lift<=now?p.d.marks.lift:now-1.2,ts=new Set();
   (FR||[]).forEach(f=>{if(f.t>=t0&&f.t<=now+1e-3)ts.add(f.t)});Object.keys(p.d.man||{}).map(Number).forEach(t=>{if(t>=t0&&t<=now+1e-3)ts.add(t)});
